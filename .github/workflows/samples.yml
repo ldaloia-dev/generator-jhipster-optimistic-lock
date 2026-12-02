@@ -69,6 +69,20 @@ jobs:
           cmd: cli.cjs generate-sample ${{ matrix.sample }} --skip-jhipster-dependencies --skip-install ${{ matrix.extra-args }}
         env:
           JHI_JWT_SECRET_KEY: ${{ matrix.jwt-secret-key }}
+      # Workaround: Cypress < 16.3.0 aborts on the second spec with Chrome >= 158 ("* is not a valid URL"),
+      # see https://github.com/cypress-io/cypress/issues/35195. Remove once JHipster generates Cypress >= 16.3.0.
+      - run: npm pkg set devDependencies.cypress=16.3.0
+        if: steps.compare.outputs.equals != 'true'
+      # Maven Central downloads occasionally fail on the runners: fetch the Maven wrapper distribution with retries.
+      - name: Download Maven wrapper distribution
+        if: steps.compare.outputs.equals != 'true' && hashFiles('app/mvnw') != ''
+        run: |
+          for attempt in 1 2 3; do
+            ./mvnw --version && exit 0
+            echo "Attempt $attempt failed, retrying in 15s"
+            sleep 15
+          done
+          exit 1
       - run: npm run ci:backend:test
         if: steps.compare.outputs.equals != 'true'
         id: backend
@@ -89,15 +103,22 @@ jobs:
           path: |
             ${{ github.workspace }}/app/build/test-results/**/*.xml
             ${{ github.workspace }}/app/target/surefire-reports
+          if-no-files-found: ignore
       - name: Store cypress screenshots
         uses: actions/upload-artifact@v7
         if: always() && steps.e2e.outcome == 'failure'
         with:
           name: screenshots-${{ matrix.job-name || matrix.sample }}
           path: ${{ github.workspace }}/app/**/cypress/screenshots
+          if-no-files-found: ignore
       - name: Dump docker logs
         if: always()
-        uses: jwalton/gh-docker-logs@v2
+        run: |
+          for container in $(docker ps -aq); do
+            echo "::group::$(docker inspect --format '{{.Name}} ({{.Config.Image}})' "$container")"
+            docker logs "$container" 2>&1 || true
+            echo "::endgroup::"
+          done
   check-samples:
     permissions:
       contents: none
