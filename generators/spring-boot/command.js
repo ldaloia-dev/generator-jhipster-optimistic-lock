@@ -1,7 +1,3 @@
-import type { JHipsterCommandDefinition } from 'generator-jhipster';
-
-import type Generator from './generator.ts';
-
 export default {
   configs: {
     optimisticLockAllEntities: {
@@ -17,4 +13,4 @@ export default {
       scope: 'storage',
     },
   },
-} as const satisfies JHipsterCommandDefinition<Generator>;
+};

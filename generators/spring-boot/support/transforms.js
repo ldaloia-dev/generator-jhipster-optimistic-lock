@@ -3,15 +3,11 @@
  * Each function returns the content unchanged when its anchor is not found (or when it was already applied),
  * so that the blueprint keeps working with other blueprints that customize the same files.
  */
-
 export const VERSION_FIELD = 'version';
-
 const OPTIMISTIC_LOCK_EXCEPTION_IMPORT = 'import org.springframework.orm.ObjectOptimisticLockingFailureException;';
-
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
+const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Adds a java import next to the other Spring imports (or before the first import), unless already present. */
-export const addJavaImport = (content: string, importStatement: string): string => {
+export const addJavaImport = (content, importStatement) => {
   if (content.includes(importStatement)) return content;
   const springImports = [...content.matchAll(/^import org\.springframework\.[^\n]*\n/gm)];
   const lastSpringImport = springImports.at(-1);
@@ -25,20 +21,18 @@ export const addJavaImport = (content: string, importStatement: string): string 
   }
   return content.replace(/^(package [^;]+;\n)/m, `$1\n${importStatement}\n`);
 };
-
 /**
  * Adds the `version` field to a DTO, after the primary key field.
  * Getter and setter are added after the primary key setter, when the DTO declares explicit accessors
  * (a DTO managed by Lombok has no setter to anchor to and gets its accessors from Lombok).
  */
-export const addVersionToDto = (content: string, { primaryKeyName }: { primaryKeyName: string }): string => {
+export const addVersionToDto = (content, { primaryKeyName }) => {
   if (new RegExp(`\\s${VERSION_FIELD};`).test(content)) return content;
   const fieldRegExp = new RegExp(`(\\n([ \\t]*)private [\\w.<>, ]+ ${escapeRegExp(primaryKeyName)};\\n)`);
   const fieldMatch = fieldRegExp.exec(content);
   if (!fieldMatch) return content;
   const indent = fieldMatch[2];
   content = content.replace(fieldRegExp, `$1\n${indent}private Integer ${VERSION_FIELD};\n`);
-
   const setterName = `set${primaryKeyName.charAt(0).toUpperCase()}${primaryKeyName.slice(1)}`;
   const setterRegExp = new RegExp(`(\\n([ \\t]*)public void ${setterName}\\([^)]*\\) \\{\\n[^}]*\\}\\n)`);
   const setterMatch = setterRegExp.exec(content);
@@ -57,16 +51,12 @@ ${methodIndent}}
 `,
   );
 };
-
 /**
  * Partial update (PATCH): JHipster loads the managed entity and copies the non-null properties.
  * Hibernate checks the version loaded from the database, not the one sent by the client,
  * so a stale version must be rejected explicitly before the properties are copied.
  */
-export const addPartialUpdateVersionCheck = (
-  content: string,
-  { entityClass, restInstance, primaryKeyGetter }: { entityClass: string; restInstance: string; primaryKeyGetter: string },
-): string => {
+export const addPartialUpdateVersionCheck = (content, { entityClass, restInstance, primaryKeyGetter }) => {
   const existing = `existing${entityClass}`;
   const anchor = new RegExp(`(\\.map\\(${existing} -> \\{\\n)([ \\t]*)`);
   const match = anchor.exec(content);
@@ -81,16 +71,12 @@ ${indent}`,
   );
   return addJavaImport(content, OPTIMISTIC_LOCK_EXCEPTION_IMPORT);
 };
-
 /**
  * Full update (PUT): the version is mandatory, otherwise Spring Data considers the entity new
  * (`JpaMetamodelEntityInformation.isNew()` checks a non-primitive version attribute) and tries to persist it.
  * The check is added right after JHipster's `idnotfound` check of the `update<Entity>` method.
  */
-export const addUpdateVersionRequiredCheck = (
-  content: string,
-  { entityClass, restInstance }: { entityClass: string; restInstance: string },
-): string => {
+export const addUpdateVersionRequiredCheck = (content, { entityClass, restInstance }) => {
   if (content.includes('"versionnull"')) return content;
   const methodStart = content.search(new RegExp(` update${entityClass}\\(`));
   if (methodStart === -1) return content;
@@ -108,23 +94,17 @@ ${indent}}
 `;
   return `${content.slice(0, insertAt)}${check}${content.slice(insertAt)}`;
 };
-
 /** Liquibase column added through JHipster's `jhipster-needle-liquibase-add-column` needle. */
 export const liquibaseVersionColumn = `<column name="${VERSION_FIELD}" type="integer" defaultValueNumeric="0">
     <constraints nullable="false" />
 </column>`;
-
 /** Angular model: optional `version` property, sent back to the server on update. */
-export const addVersionToAngularModel = (content: string, { entityAngularName }: { entityAngularName: string }): string => {
+export const addVersionToAngularModel = (content, { entityAngularName }) => {
   if (/\n\s*version\?: number \| null;/.test(content)) return content;
   return content.replace(new RegExp(`(export interface I${entityAngularName} \\{\\n)`), `$1  version?: number | null;\n`);
 };
-
 /** Angular form service: keeps the loaded `version` in the form group so that it is sent back on update. */
-export const addVersionToAngularFormService = (
-  content: string,
-  { entityAngularName, entityInstance }: { entityAngularName: string; entityInstance: string },
-): string => {
+export const addVersionToAngularFormService = (content, { entityAngularName, entityInstance }) => {
   if (content.includes('version: FormControl<')) return content;
   const contentType = new RegExp(`(type ${entityAngularName}FormGroupContent = \\{\\n)`);
   const formGroup = new RegExp(`(return new FormGroup<${entityAngularName}FormGroupContent>\\(\\{\\n)`);
@@ -133,3 +113,22 @@ export const addVersionToAngularFormService = (
     .replace(contentType, `$1  version: FormControl<I${entityAngularName}['version']>;\n`)
     .replace(formGroup, `$1      version: new FormControl(${entityInstance}RawValue.version),\n`);
 };
+
+/**
+ * Flushes on save so that the incremented version is part of the response (a DTO is mapped before the commit)
+ * and a version conflict is raised inside the request.
+ */
+export const useSaveAndFlush = (content, { entityInstance }) =>
+  content
+    .replaceAll(`${entityInstance}Repository.save(`, `${entityInstance}Repository.saveAndFlush(`)
+    .replaceAll(`${entityInstance}Repository::save)`, `${entityInstance}Repository::saveAndFlush)`);
+
+/**
+ * Generated integration tests delete the entity inserted by the test in `cleanup()`.
+ * After an update the inserted instance holds an old version: deleting it by id avoids a version conflict.
+ */
+export const deleteInsertedEntityById = (content, { entityInstance, entityClass, primaryKeyGetter }) =>
+  content.replaceAll(
+    `${entityInstance}Repository.delete(inserted${entityClass});`,
+    `${entityInstance}Repository.deleteById(inserted${entityClass}.${primaryKeyGetter}());`,
+  );

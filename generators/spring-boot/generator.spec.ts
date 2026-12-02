@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createTestHelpers, result } from 'generator-jhipster/testing';
 
-import type Generator from './generator.ts';
+import type Generator from './generator.js';
 
 const helpers = createTestHelpers<Generator>({
   importMeta: import.meta,
@@ -133,6 +133,21 @@ describe('SubGenerator spring-boot of optimistic-lock JHipster blueprint', () =>
         'import org.springframework.orm.ObjectOptimisticLockingFailureException;',
       );
       result.assertNoFileContent(`${SRC}web/rest/PostResource.java`, 'ObjectOptimisticLockingFailureException');
+    });
+
+    it('should flush on save so that responses contain the incremented version', () => {
+      result.assertFileContent(`${SRC}service/impl/PostServiceImpl.java`, 'post = postRepository.saveAndFlush(post);');
+      result.assertFileContent(`${SRC}service/impl/PostServiceImpl.java`, '.map(postRepository::saveAndFlush)');
+      result.assertFileContent(`${SRC}web/rest/BlogResource.java`, 'blog = blogRepository.saveAndFlush(blog);');
+      result.assertNoFileContent(`${SRC}service/TagService.java`, 'saveAndFlush');
+    });
+
+    it('should delete the inserted entity by id in generated integration tests', () => {
+      result.assertFileContent(
+        `src/test/java/com/mycompany/myapp/web/rest/BlogResourceIT.java`,
+        'blogRepository.deleteById(insertedBlog.getId());',
+      );
+      result.assertNoFileContent(`src/test/java/com/mycompany/myapp/web/rest/TagResourceIT.java`, 'deleteById(insertedTag');
     });
   });
 

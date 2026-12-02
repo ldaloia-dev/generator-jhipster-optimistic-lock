@@ -1,0 +1,26 @@
+{
+  "annotations": {
+    "changelogDate": "20210928233919",
+    "optimisticLock": false
+  },
+  "applications": ["*"],
+  "fields": [
+    {
+      "fieldName": "name",
+      "fieldType": "String",
+      "fieldValidateRules": ["required"]
+    }
+  ],
+  "name": "Tag",
+  "relationships": [
+    {
+      "otherEntityName": "post",
+      "otherEntityRelationshipName": "tag",
+      "relationshipName": "entry",
+      "relationshipSide": "right",
+      "relationshipType": "many-to-many"
+    }
+  ],
+  "dto": "mapstruct",
+  "service": "serviceClass"
+}

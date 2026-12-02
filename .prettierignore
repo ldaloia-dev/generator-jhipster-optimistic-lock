@@ -4,3 +4,6 @@ package-lock.json
 
 # blueprint rules:
 generators/**/templates/**/
+
+# Java sources copied into generated samples (formatted by the generated application)
+.blueprint/generate-sample/templates/**/*.java

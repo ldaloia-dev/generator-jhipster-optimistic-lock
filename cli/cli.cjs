@@ -28,10 +28,10 @@ const blueprint = packageFolderName.startsWith('jhipster-') ? `generator-${packa
       console.log('');
     },
     lookups: [{ packagePaths: [packagePath] }],
-    ...require('./cli-customizations.cts'),
+    ...require('./cli-customizations.cjs'),
   }).catch(done);
 
-  process.on('unhandledRejection', (up: any) => {
+  process.on('unhandledRejection', up => {
     logger.error('Unhandled promise rejection at:');
     logger.fatal(up);
   });

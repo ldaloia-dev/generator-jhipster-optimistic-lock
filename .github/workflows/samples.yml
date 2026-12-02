@@ -30,7 +30,7 @@ jobs:
       - id: build
         run: |
           npm install
-          ./cli/cli.cts github-build-matrix
+          ./cli/cli.cjs github-build-matrix
   samples:
     name: ${{ matrix.job-name || matrix.sample }}
     runs-on: ${{ matrix.os }}
@@ -56,7 +56,7 @@ jobs:
           binary-dir: ${{ github.workspace }}/generator-jhipster-optimistic-lock/cli/
       - run: npm install
         working-directory: ${{ github.workspace }}/generator-jhipster-optimistic-lock
-      - run: cli.cts generate-sample ${{ matrix.sample }} --skip-jhipster-dependencies --skip-install ${{ matrix.extra-args }}
+      - run: cli.cjs generate-sample ${{ matrix.sample }} --skip-jhipster-dependencies --skip-install ${{ matrix.extra-args }}
         env:
           JHI_JWT_SECRET_KEY: ${{ matrix.jwt-secret-key }}
       - uses: jhipster/actions/compare-sample@v2
@@ -66,7 +66,7 @@ jobs:
           !contains(github.event.pull_request.labels.*.name, 'pr: disable-compare')
         with:
           generator-path: generator-jhipster-optimistic-lock
-          cmd: cli.cts generate-sample ${{ matrix.sample }} --skip-jhipster-dependencies --skip-install ${{ matrix.extra-args }}
+          cmd: cli.cjs generate-sample ${{ matrix.sample }} --skip-jhipster-dependencies --skip-install ${{ matrix.extra-args }}
         env:
           JHI_JWT_SECRET_KEY: ${{ matrix.jwt-secret-key }}
       - run: npm run ci:backend:test

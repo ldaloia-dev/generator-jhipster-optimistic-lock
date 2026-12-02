@@ -1,0 +1,28 @@
+{
+  "annotations": {
+    "changelogDate": "20210928233719",
+    "optimisticLock": true
+  },
+  "applications": ["*"],
+  "fields": [
+    {
+      "fieldName": "name",
+      "fieldType": "String",
+      "fieldValidateRules": ["required"]
+    },
+    {
+      "fieldName": "handle",
+      "fieldType": "String"
+    }
+  ],
+  "name": "Blog",
+  "relationships": [
+    {
+      "otherEntityField": "name",
+      "otherEntityName": "author",
+      "relationshipName": "author",
+      "relationshipSide": "left",
+      "relationshipType": "many-to-one"
+    }
+  ]
+}

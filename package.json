@@ -1,17 +1,27 @@
 {
   "name": "generator-jhipster-optimistic-lock",
   "version": "0.0.0",
-  "private": true,
-  "description": "Description for Optimistic Lock",
+  "description": "A JHipster blueprint that adds JPA optimistic locking (@Version) to SQL entities.",
   "keywords": [
     "yeoman-generator",
     "jhipster-blueprint",
-    "jhipster-8"
+    "jhipster-9",
+    "optimistic-lock",
+    "jpa",
+    "hibernate"
   ],
-  "license": "UNLICENSED",
+  "homepage": "https://github.com/ldaloia-dev/generator-jhipster-optimistic-lock#readme",
+  "bugs": {
+    "url": "https://github.com/ldaloia-dev/generator-jhipster-optimistic-lock/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ldaloia-dev/generator-jhipster-optimistic-lock.git"
+  },
+  "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "jhipster-optimistic-lock": "cli/cli.cts"
+    "jhipster-optimistic-lock": "cli/cli.cjs"
   },
   "files": [
     "cli",
@@ -57,6 +67,7 @@
   },
   "engines": {
     "generator-jhipster": "9.4.0",
-    "node": "^22.18.0 || >=24.11.0"
+    "node": "^22.18.0 || >=24.11.0",
+    "npm": ">= 10.0.0"
   }
 }

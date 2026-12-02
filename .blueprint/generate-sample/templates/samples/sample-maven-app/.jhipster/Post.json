@@ -1,0 +1,37 @@
+{
+  "annotations": {
+    "changelogDate": "20210928233819",
+    "optimisticLock": true
+  },
+  "applications": ["*"],
+  "fields": [
+    {
+      "fieldName": "title",
+      "fieldType": "String",
+      "fieldValidateRules": ["required"]
+    },
+    {
+      "fieldName": "content",
+      "fieldType": "TextBlob"
+    },
+    {
+      "fieldName": "date",
+      "fieldType": "Instant"
+    }
+  ],
+  "name": "Post",
+  "relationships": [
+    {
+      "otherEntityField": "name",
+      "otherEntityName": "tag",
+      "otherEntityRelationshipName": "entry",
+      "relationshipName": "tag",
+      "relationshipSide": "left",
+      "relationshipType": "many-to-many"
+    }
+  ],
+  "dto": "mapstruct",
+  "service": "serviceImpl",
+  "pagination": "pagination",
+  "jpaMetamodelFiltering": true
+}

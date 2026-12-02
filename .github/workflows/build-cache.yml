@@ -23,7 +23,7 @@ jobs:
         with:
           generator-path: generator-jhipster-optimistic-lock
         if: always()
-      - run: cli.cts generate-sample --all
+      - run: cli.cjs generate-sample --all
         continue-on-error: true
       - run: npm run backend:build-cache --workspaces
         continue-on-error: true

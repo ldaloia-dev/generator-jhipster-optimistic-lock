@@ -7,7 +7,9 @@ import {
   addVersionToAngularFormService,
   addVersionToAngularModel,
   addVersionToDto,
-} from './transforms.ts';
+  deleteInsertedEntityById,
+  useSaveAndFlush,
+} from './transforms.js';
 
 const DTO = `package com.mycompany.myapp.service.dto;
 
@@ -192,6 +194,24 @@ describe('optimistic-lock transforms', () => {
       expect(content).toContain("type PostFormGroupContent = {\n  version: FormControl<IPost['version']>;\n");
       expect(content).toContain('return new FormGroup<PostFormGroupContent>({\n      version: new FormControl(postRawValue.version),\n');
       expect(addVersionToAngularFormService(content, { entityAngularName: 'Post', entityInstance: 'post' })).toBe(content);
+    });
+  });
+
+  describe('useSaveAndFlush', () => {
+    it('should flush on save and in partial updates', () => {
+      const content = useSaveAndFlush(RESOURCE, { entityInstance: 'blog' });
+      expect(content).toContain('blog = blogRepository.saveAndFlush(blog);');
+      expect(content).toContain('.map(blogRepository::saveAndFlush);');
+      expect(useSaveAndFlush(content, { entityInstance: 'blog' })).toBe(content);
+    });
+  });
+
+  describe('deleteInsertedEntityById', () => {
+    it('should delete the inserted entity by id', () => {
+      const content = 'blogRepository.delete(insertedBlog);';
+      expect(deleteInsertedEntityById(content, { entityInstance: 'blog', entityClass: 'Blog', primaryKeyGetter: 'getId' })).toBe(
+        'blogRepository.deleteById(insertedBlog.getId());',
+      );
     });
   });
 });
