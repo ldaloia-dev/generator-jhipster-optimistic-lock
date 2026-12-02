@@ -1,31 +1,225 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
-import { createTestHelpers, typedResult } from 'generator-jhipster/testing';
+import { createTestHelpers, result } from 'generator-jhipster/testing';
 
-import type Generator from './generator.js';
+import type Generator from './generator.ts';
 
 const helpers = createTestHelpers<Generator>({
   importMeta: import.meta,
   defaultGenerator: 'jhipster:spring-boot',
 });
-const result = typedResult<Generator>();
+
+const SRC = 'src/main/java/com/mycompany/myapp/';
+const CHANGELOG = 'src/main/resources/config/liquibase/changelog/';
+const WEBAPP = 'src/main/webapp/';
+
+const VERSION_FIELD = /@Version\s+@Column\(name = "version", nullable = false\)\s+private Integer version;/;
+const VERSION_COLUMN = '<column name="version" type="integer" defaultValueNumeric="0">';
+
+const entities: any[] = [
+  {
+    name: 'Blog',
+    changelogDate: '20200101000001',
+    annotations: { optimisticLock: true },
+    fields: [{ fieldName: 'name', fieldType: 'String', fieldValidateRules: ['required'] }],
+  },
+  {
+    name: 'Post',
+    changelogDate: '20200101000002',
+    annotations: { optimisticLock: true },
+    dto: 'mapstruct',
+    service: 'serviceImpl',
+    fields: [
+      { fieldName: 'title', fieldType: 'String' },
+      { fieldName: 'date', fieldType: 'Instant' },
+    ],
+  },
+  {
+    name: 'Tag',
+    changelogDate: '20200101000003',
+    service: 'serviceClass',
+    fields: [{ fieldName: 'name', fieldType: 'String' }],
+  },
+  {
+    name: 'Release',
+    changelogDate: '20200101000004',
+    annotations: { optimisticLock: 'false' },
+    fields: [{ fieldName: 'name', fieldType: 'String' }],
+  },
+];
+
+const runBlueprint = (config: Record<string, unknown> = {}, blueprintEntities: any[] = entities) =>
+  helpers
+    .runDefault()
+    .withJHipsterConfig(config, blueprintEntities)
+    .withOptions({ ignoreNeedlesError: true })
+    .withJHipsterGenerators()
+    .withConfiguredBlueprint();
+
+const assertOptimisticLock = (entityName: string) => {
+  result.assertFileContent(`${SRC}domain/${entityName}.java`, VERSION_FIELD);
+  result.assertFileContent(`${SRC}domain/${entityName}.java`, 'public Integer getVersion()');
+  result.assertFileContent(`${SRC}domain/${entityName}.java`, 'public void setVersion(Integer version)');
+  result.assertFileContent(
+    `${CHANGELOG}${entities.find(e => e.name === entityName)!.changelogDate}_added_entity_${entityName}.xml`,
+    VERSION_COLUMN,
+  );
+};
+
+const assertNoOptimisticLock = (entityName: string) => {
+  result.assertNoFileContent(`${SRC}domain/${entityName}.java`, '@Version');
+  result.assertNoFileContent(
+    `${CHANGELOG}${entities.find(e => e.name === entityName)!.changelogDate}_added_entity_${entityName}.xml`,
+    'name="version"',
+  );
+  result.assertNoFileContent(`${SRC}web/rest/${entityName}Resource.java`, 'getVersion()');
+};
 
 describe('SubGenerator spring-boot of optimistic-lock JHipster blueprint', () => {
-  describe('run', () => {
-    beforeAll(async function () {
-      await helpers
-        .runDefault()
-        .withJHipsterConfig()
-        .withOptions({
-          ignoreNeedlesError: true,
-        })
-        .withJHipsterGenerators()
-        .withConfiguredBlueprint()
-        .withBlueprintConfig({});
+  it('should not replace the JHipster entity template', () => {
+    const templates = fileURLToPath(new URL('./templates/src/main/java/_package_/_entityPackage_/domain/', import.meta.url));
+    expect(existsSync(`${templates}_persistClass_.java.jhi.ejs`)).toBe(false);
+    expect(existsSync(`${templates}_persistClass_.java.jhi.optimistic_lock.ejs`)).toBe(true);
+  });
+
+  describe('with @OptimisticLock annotated entities', () => {
+    beforeAll(async () => {
+      await runBlueprint();
     });
 
-    it('should succeed', () => {
-      expect(result.getStateSnapshot()).toMatchSnapshot();
+    it('should add the @Version field and the Liquibase column to annotated entities', () => {
+      assertOptimisticLock('Blog');
+      assertOptimisticLock('Post');
+    });
+
+    it('should not change entities without the annotation or with @OptimisticLock(false)', () => {
+      assertNoOptimisticLock('Tag');
+      assertNoOptimisticLock('Release');
+      result.assertNoFileContent(`${SRC}service/TagService.java`, 'getVersion()');
+    });
+
+    it('should add the version to the DTO', () => {
+      result.assertFileContent(`${SRC}service/dto/PostDTO.java`, /private Long id;\s+private Integer version;/);
+      result.assertFileContent(`${SRC}service/dto/PostDTO.java`, /public Integer getVersion\(\) \{\s+return version;\s+\}/);
+      result.assertFileContent(
+        `${SRC}service/dto/PostDTO.java`,
+        /public void setVersion\(Integer version\) \{\s+this\.version = version;\s+\}/,
+      );
+    });
+
+    it('should require the version on full update', () => {
+      result.assertFileContent(
+        `${SRC}web/rest/BlogResource.java`,
+        /"idnotfound"\);\s+\}\s+if \(blog\.getVersion\(\) == null\) \{\s+throw new BadRequestAlertException\("A version is required to update an entity", ENTITY_NAME, "versionnull"\);/,
+      );
+      result.assertFileContent(`${SRC}web/rest/PostResource.java`, /if \(postDTO\.getVersion\(\) == null\) \{/);
+    });
+
+    it('should reject a stale version on partial update', () => {
+      const staleCheck = (instance: string, existing: string) =>
+        new RegExp(
+          `\\.map\\(${existing} -> \\{\\s+if \\(${instance}\\.getVersion\\(\\) != null && !${instance}\\.getVersion\\(\\)\\.equals\\(${existing}\\.getVersion\\(\\)\\)\\) \\{\\s+throw new ObjectOptimisticLockingFailureException\\(${existing}\\.getClass\\(\\), ${existing}\\.getId\\(\\)\\);`,
+        );
+      result.assertFileContent(`${SRC}web/rest/BlogResource.java`, staleCheck('blog', 'existingBlog'));
+      result.assertFileContent(
+        `${SRC}web/rest/BlogResource.java`,
+        'import org.springframework.orm.ObjectOptimisticLockingFailureException;',
+      );
+      result.assertFileContent(`${SRC}service/impl/PostServiceImpl.java`, staleCheck('postDTO', 'existingPost'));
+      result.assertFileContent(
+        `${SRC}service/impl/PostServiceImpl.java`,
+        'import org.springframework.orm.ObjectOptimisticLockingFailureException;',
+      );
+      result.assertNoFileContent(`${SRC}web/rest/PostResource.java`, 'ObjectOptimisticLockingFailureException');
+    });
+  });
+
+  describe('with optimisticLockAllEntities', () => {
+    beforeAll(async () => {
+      await runBlueprint({ optimisticLockAllEntities: true });
+    });
+
+    it('should add optimistic locking to every entity', () => {
+      assertOptimisticLock('Blog');
+      assertOptimisticLock('Post');
+      assertOptimisticLock('Tag');
+      result.assertFileContent(`${SRC}service/TagService.java`, /\.map\(existingTag -> \{\s+if \(tag\.getVersion\(\) != null/);
+    });
+
+    it('should skip entities annotated with @OptimisticLock(false)', () => {
+      assertNoOptimisticLock('Release');
+    });
+
+    it('should not add optimistic locking to the built-in User entity', () => {
+      result.assertNoFileContent(`${SRC}domain/User.java`, '@Version');
+    });
+  });
+
+  describe('with an entity that already has a version field', () => {
+    beforeAll(async () => {
+      await runBlueprint({}, [
+        {
+          name: 'Blog',
+          changelogDate: '20200101000001',
+          annotations: { optimisticLock: true },
+          fields: [{ fieldName: 'version', fieldType: 'Long' }],
+        },
+      ]);
+    });
+
+    it('should skip the entity', () => {
+      result.assertNoFileContent(`${SRC}domain/Blog.java`, '@Version');
+      result.assertNoFileContent(`${SRC}web/rest/BlogResource.java`, 'versionnull');
+    });
+  });
+
+  for (const [title, config] of [
+    ['a reactive application', { reactive: true }],
+    ['a MongoDB application', { databaseType: 'mongodb' }],
+  ] as const) {
+    describe(`with ${title}`, () => {
+      beforeAll(async () => {
+        await runBlueprint({ ...config, optimisticLockAllEntities: true });
+      });
+
+      it('should not add optimistic locking', () => {
+        result.assertNoFileContent(`${SRC}domain/Blog.java`, '@Version');
+        result.assertNoFileContent(`${SRC}web/rest/BlogResource.java`, 'getVersion()');
+      });
+    });
+  }
+
+  describe('with an Angular application', () => {
+    beforeAll(async () => {
+      await helpers
+        .runJHipster('app')
+        .withJHipsterConfig({ clientFramework: 'angular', languages: ['en', 'it'] }, entities)
+        .withOptions({ skipInstall: true })
+        .withJHipsterGenerators()
+        .withConfiguredBlueprint();
+    });
+
+    it('should add the version to the Angular model', () => {
+      result.assertFileContent(`${WEBAPP}app/entities/post/post.model.ts`, /export interface IPost \{\s+version\?: number \| null;/);
+      result.assertNoFileContent(`${WEBAPP}app/entities/tag/tag.model.ts`, 'version');
+    });
+
+    it('should keep the version in the Angular form', () => {
+      const formService = `${WEBAPP}app/entities/post/update/post-form.service.ts`;
+      result.assertFileContent(formService, "version: FormControl<IPost['version']>;");
+      result.assertFileContent(formService, 'version: new FormControl(postRawValue.version),');
+      result.assertNoFileContent(`${WEBAPP}app/entities/tag/update/tag-form.service.ts`, 'version');
+    });
+
+    it('should translate the versionnull error key', () => {
+      result.assertJsonFileContent(`${WEBAPP}i18n/en/global.json`, {
+        error: { versionnull: 'The version is missing: reload the data and try again.' },
+      });
+      result.assertJsonFileContent(`${WEBAPP}i18n/it/global.json`, {
+        error: { versionnull: 'Versione mancante: ricarica i dati e riprova.' },
+      });
     });
   });
 });

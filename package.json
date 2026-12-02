@@ -36,8 +36,10 @@
     "generator-jhipster": "9.4.0"
   },
   "devDependencies": {
-    "@vitest/browser-preview": "5.0.0",
-    "@vitest/expect": "5.0.0",
+    "@vitest/browser-preview": "^5.1.2",
+    "@vitest/expect": "^5.1.2",
+    "@yeoman/adapter": "^5.1.1",
+    "@yeoman/types": "^1.13.1",
     "ejs-lint": "2.0.1",
     "eslint": "10.10.0",
     "eslint-config-prettier": "10.1.8",
@@ -50,7 +52,7 @@
     "prettier-plugin-packagejson": "3.0.2",
     "typescript": "6.0.3",
     "typescript-eslint": "8.70.0",
-    "vitest": "5.0.0",
+    "vitest": "^5.1.2",
     "yeoman-test": ">=10"
   },
   "engines": {

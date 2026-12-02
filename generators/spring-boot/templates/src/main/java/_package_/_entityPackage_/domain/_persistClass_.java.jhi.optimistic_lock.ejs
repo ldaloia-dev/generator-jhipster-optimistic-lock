@@ -1,0 +1,20 @@
+<%#
+ This is a fragment file, it is merged into JHipster's `_persistClass_.java.jhi` root template.
+ EJS fragments process % delimiter tags in the template and & delimiter tags during the merge process.
+ `jakarta.persistence.*` is already imported by JHipster's jakarta_persistence fragment.
+-%>
+<&_ if (fragment.classAdditionalFieldsSection) { -&>
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Integer version;
+<&_ } -&>
+<&_ if (fragment.classAdditionalFieldsMethodsSection) { -&>
+    public Integer getVersion() {
+        return this.version;
+    }
+
+    public void setVersion(Integer version) {
+        this.version = version;
+    }
+<&_ } -&>
