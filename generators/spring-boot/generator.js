@@ -1,4 +1,3 @@
-import { createNeedleCallback } from 'generator-jhipster/generators/base-core/support';
 import { javaMainPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
 import SpringBootGenerator from 'generator-jhipster/generators/spring-boot';
 
@@ -10,7 +9,6 @@ import {
   addVersionToAngularModel,
   addVersionToDto,
   deleteInsertedEntityById,
-  liquibaseVersionColumn,
   useSaveAndFlush,
 } from './support/transforms.js';
 /** JDL annotation `@OptimisticLock`, stored by JHipster as `annotations.optimisticLock`. */
@@ -25,16 +23,36 @@ const parseAnnotation = value => {
   if (typeof value === 'boolean') return value;
   return String(value).toLowerCase() !== 'false';
 };
+/** Entity annotation holding the date of the entity's dedicated Liquibase changelog (`<date>_added_entity_lock_<Entity>.xml`). */
+export const OPTIMISTIC_LOCK_CHANGELOG_DATE_ANNOTATION = 'optimisticLockChangelogDate';
+
 export default class extends SpringBootGenerator {
   constructor(args, opts, features) {
     super(args, opts, { ...features, queueCommandTasks: true, sbsBlueprint: true });
+  }
+
+  /** `@OptimisticLock` / `@OptimisticLock(false)` win over the `optimisticLockAllEntities` option. */
+  isOptimisticLockRequested(annotations) {
+    return parseAnnotation(annotations?.[OPTIMISTIC_LOCK_ANNOTATION]) ?? Boolean(this.jhipsterConfigWithDefaults.optimisticLockAllEntities);
+  }
+
+  get [SpringBootGenerator.CONFIGURING_EACH_ENTITY]() {
+    return this.asConfiguringEachEntityTaskGroup({
+      configureOptimisticLockChangelogDate({ entityConfig }) {
+        const { databaseType, reactive } = this.jhipsterConfigWithDefaults;
+        if (databaseType !== 'sql' || reactive || !this.isOptimisticLockRequested(entityConfig.annotations)) return;
+        if (entityConfig.annotations?.[OPTIMISTIC_LOCK_CHANGELOG_DATE_ANNOTATION]) return;
+        // Saved in .jhipster/<Entity>.json: regenerations write the same changelog instead of a new one.
+        entityConfig.annotations = { ...entityConfig.annotations, [OPTIMISTIC_LOCK_CHANGELOG_DATE_ANNOTATION]: this.nextTimestamp() };
+      },
+    });
   }
   get [SpringBootGenerator.PREPARING_EACH_ENTITY]() {
     return this.asPreparingEachEntityTaskGroup({
       prepareOptimisticLock({ application, entity }) {
         const entityWithLock = entity;
         const annotation = parseAnnotation(entity.annotations?.[OPTIMISTIC_LOCK_ANNOTATION]);
-        const requested = annotation ?? Boolean(this.jhipsterConfigWithDefaults.optimisticLockAllEntities);
+        const requested = this.isOptimisticLockRequested(entity.annotations);
         entityWithLock.optimisticLock = false;
         if (!requested) return;
         const supported = application.databaseTypeSql && !application.reactive && !entity.builtIn && !entity.embedded && !entity.skipServer;
@@ -49,6 +67,9 @@ export default class extends SpringBootGenerator {
           return;
         }
         entityWithLock.optimisticLock = true;
+        entityWithLock.optimisticLockChangelogDate =
+          entity.annotations?.[OPTIMISTIC_LOCK_CHANGELOG_DATE_ANNOTATION] ?? entity.changelogDate;
+        entityWithLock.optimisticLockChangelogName = `${entityWithLock.optimisticLockChangelogDate}_added_entity_lock_${entity.entityClass}`;
       },
     });
   }
@@ -67,6 +88,23 @@ export default class extends SpringBootGenerator {
           });
         }
       },
+      async writeOptimisticLockChangelog({ application, entities }) {
+        if (this.options.skipDbChangelog) return;
+        for (const entity of entities.filter(entity => entity.optimisticLock)) {
+          // A dedicated changelog: JHipster's added_entity changeset is left untouched, so databases where it already ran
+          // keep a valid checksum and get the column through this changelog.
+          await this.writeFiles({
+            blocks: [
+              {
+                path: 'src/main/resources/config/liquibase/changelog/',
+                renameTo: ctx => `${ctx.srcMainResources}config/liquibase/changelog/${ctx.optimisticLockChangelogName}.xml`,
+                templates: ['added_entity_lock.xml'],
+              },
+            ],
+            context: { ...application, ...entity },
+          });
+        }
+      },
     });
   }
   get [SpringBootGenerator.POST_WRITING_ENTITIES]() {
@@ -80,21 +118,19 @@ export default class extends SpringBootGenerator {
           });
         }
       },
+      addOptimisticLockChangelogToMaster({ entities, source }) {
+        if (this.options.skipDbChangelog) return;
+        for (const entity of entities.filter(entity => entity.optimisticLock)) {
+          // Incremental section: after the changelogs creating the tables and their constraints.
+          source.addLiquibaseIncrementalChangelog?.({ changelogName: entity.optimisticLockChangelogName });
+        }
+      },
       addOptimisticLockToGeneratedFiles({ application, entities }) {
         for (const entity of entities.filter(entity => entity.optimisticLock)) {
           const { entityClass, entityAbsoluteFolder, entityInstance, primaryKey, restInstance } = entity;
           const javaFolder = `${application.srcMainJava}${entityAbsoluteFolder}/`;
           const primaryKeyName = primaryKey?.name ?? 'id';
           const primaryKeyGetter = primaryKey?.propertySupplierName ?? 'getId';
-          this.editFile(
-            `${application.srcMainResources}config/liquibase/changelog/${entity.changelogDate}_added_entity_${entityClass}.xml`,
-            { ignoreNonExisting: true },
-            createNeedleCallback({
-              needle: 'liquibase-add-column',
-              contentToAdd: liquibaseVersionColumn,
-              contentToCheck: `<column name="${VERSION_FIELD}"`,
-            }),
-          );
           if (entity.dtoMapstruct) {
             this.editFile(`${javaFolder}service/dto/${entity.dtoClass}.java`, { ignoreNonExisting: true }, content =>
               addVersionToDto(content, { primaryKeyName }),

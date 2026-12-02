@@ -35,7 +35,7 @@ npm install --save-exact generator-jhipster@X.Y.Z
 1. Update `engines` in `package.json` (`generator-jhipster` and, if JHipster raised them, `node`/`npm`).
 2. Run the tests. The blueprint does not override JHipster templates: it adds an entity fragment and edits generated files
    (anchors: `update<Entity>(`, `.map(existing<Entity> -> {`, the `idnotfound` check, `<entity>Repository.save(`, the DTO primary key
-   and its setter, the Angular model and form service, the `jhipster-needle-liquibase-add-column` needle).
+   and its setter, the Angular model and form service, the `jhipster-needle-liquibase-add-incremental-changelog` needle of `master.xml`).
    A failing assertion in `generators/spring-boot/generator.spec.ts` means one of these anchors changed upstream:
    update `generators/spring-boot/support/transforms.js` and its tests.
 3. Update `jhipsterVersion` in `.yo-rc.json` and in `.blueprint/generate-sample/templates/samples/*/.yo-rc.json`.

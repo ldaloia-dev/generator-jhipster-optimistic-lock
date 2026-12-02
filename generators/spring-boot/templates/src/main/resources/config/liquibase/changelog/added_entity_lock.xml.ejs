@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        Added by generator-jhipster-optimistic-lock: version column of the entity <%- entityClass %>,
+        used by JPA optimistic locking (@Version). Existing rows start from version 0.
+        The precondition skips the change when the column already exists.
+    -->
+    <changeSet id="<%- optimisticLockChangelogDate %>-optimistic-lock-<%- entityTableName %>" author="jhipster">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="<%- entityTableName %>" columnName="version"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="<%- entityTableName %>">
+            <column name="version" type="integer" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

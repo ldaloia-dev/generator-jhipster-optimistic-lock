@@ -94,10 +94,6 @@ ${indent}}
 `;
   return `${content.slice(0, insertAt)}${check}${content.slice(insertAt)}`;
 };
-/** Liquibase column added through JHipster's `jhipster-needle-liquibase-add-column` needle. */
-export const liquibaseVersionColumn = `<column name="${VERSION_FIELD}" type="integer" defaultValueNumeric="0">
-    <constraints nullable="false" />
-</column>`;
 /** Angular model: optional `version` property, sent back to the server on update. */
 export const addVersionToAngularModel = (content, { entityAngularName }) => {
   if (/\n\s*version\?: number \| null;/.test(content)) return content;

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createTestHelpers, result } from 'generator-jhipster/testing';
@@ -17,6 +18,11 @@ const WEBAPP = 'src/main/webapp/';
 
 const VERSION_FIELD = /@Version\s+@Column\(name = "version", nullable = false\)\s+private Integer version;/;
 const VERSION_COLUMN = '<column name="version" type="integer" defaultValueNumeric="0">';
+const MASTER = 'src/main/resources/config/liquibase/master.xml';
+
+const readEntityConfig = (entityName: string): any => result.fs.readJSON(join(result.cwd, '.jhipster', `${entityName}.json`));
+const lockChangelogDate = (entityName: string): string | undefined => readEntityConfig(entityName).annotations?.optimisticLockChangelogDate;
+const changelogDate = (entityName: string) => entities.find(e => e.name === entityName)!.changelogDate;
 
 const entities: any[] = [
   {
@@ -28,7 +34,7 @@ const entities: any[] = [
   {
     name: 'Post',
     changelogDate: '20200101000002',
-    annotations: { optimisticLock: true },
+    annotations: { optimisticLock: true, optimisticLockChangelogDate: '20200101000010' },
     dto: 'mapstruct',
     service: 'serviceImpl',
     fields: [
@@ -62,18 +68,30 @@ const assertOptimisticLock = (entityName: string) => {
   result.assertFileContent(`${SRC}domain/${entityName}.java`, VERSION_FIELD);
   result.assertFileContent(`${SRC}domain/${entityName}.java`, 'public Integer getVersion()');
   result.assertFileContent(`${SRC}domain/${entityName}.java`, 'public void setVersion(Integer version)');
+  // JHipster's changeset is left untouched: the column comes from a dedicated changelog.
+  result.assertNoFileContent(`${CHANGELOG}${changelogDate(entityName)}_added_entity_${entityName}.xml`, 'name="version"');
+  const date = lockChangelogDate(entityName);
+  expect(date).toMatch(/^\d{14}$/);
+  const changelogName = `${date}_added_entity_lock_${entityName}`;
+  result.assertFileContent(`${CHANGELOG}${changelogName}.xml`, VERSION_COLUMN);
+  result.assertFileContent(`${CHANGELOG}${changelogName}.xml`, `<addColumn tableName="${entityName.toLowerCase()}">`);
   result.assertFileContent(
-    `${CHANGELOG}${entities.find(e => e.name === entityName)!.changelogDate}_added_entity_${entityName}.xml`,
-    VERSION_COLUMN,
+    `${CHANGELOG}${changelogName}.xml`,
+    `<columnExists tableName="${entityName.toLowerCase()}" columnName="version"/>`,
+  );
+  result.assertFileContent(
+    MASTER,
+    new RegExp(
+      `jhipster-needle-liquibase-add-constraints-changelog[\\s\\S]*<include file="config/liquibase/changelog/${changelogName}.xml" relativeToChangelogFile="false"/>`,
+    ),
   );
 };
 
 const assertNoOptimisticLock = (entityName: string) => {
   result.assertNoFileContent(`${SRC}domain/${entityName}.java`, '@Version');
-  result.assertNoFileContent(
-    `${CHANGELOG}${entities.find(e => e.name === entityName)!.changelogDate}_added_entity_${entityName}.xml`,
-    'name="version"',
-  );
+  result.assertNoFileContent(`${CHANGELOG}${changelogDate(entityName)}_added_entity_${entityName}.xml`, 'name="version"');
+  result.assertNoFileContent(MASTER, `_added_entity_lock_${entityName}.xml`);
+  expect(lockChangelogDate(entityName)).toBeUndefined();
   result.assertNoFileContent(`${SRC}web/rest/${entityName}Resource.java`, 'getVersion()');
 };
 
@@ -92,6 +110,11 @@ describe('SubGenerator spring-boot of optimistic-lock JHipster blueprint', () =>
     it('should add the @Version field and the Liquibase column to annotated entities', () => {
       assertOptimisticLock('Blog');
       assertOptimisticLock('Post');
+    });
+
+    it('should keep an existing changelog date', () => {
+      expect(lockChangelogDate('Post')).toBe('20200101000010');
+      result.assertFile(`${CHANGELOG}20200101000010_added_entity_lock_Post.xml`);
     });
 
     it('should not change entities without the annotation or with @OptimisticLock(false)', () => {

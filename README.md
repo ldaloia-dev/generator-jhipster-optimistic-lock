@@ -13,7 +13,7 @@ This is a [JHipster](https://www.jhipster.tech/) blueprint. For the selected ent
 | Layer             | Change                                                                                                                                                      |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Entity            | `@Version @Column(name = "version", nullable = false) private Integer version;` with getter and setter                                                      |
-| Liquibase         | `version` column (`integer`, not null, default `0`) in the entity changelog                                                                                 |
+| Liquibase         | dedicated changelog `<date>_added_entity_lock_<Entity>.xml` adding the `version` column (`integer`, not null, default `0`)                                  |
 | DTO / MapStruct   | `version` property in the DTO, mapped by MapStruct by name in both directions                                                                               |
 | REST `PUT`        | `version` required: `400 Bad Request` (`error.versionnull`) when missing, `409 Conflict` (`error.concurrencyFailure`) when it does not match the stored one |
 | REST `PATCH`      | `version` optional: when sent and stale, `409 Conflict` (`error.concurrencyFailure`)                                                                        |
@@ -145,13 +145,19 @@ PUT /api/invoices/1001
 
 `PATCH` checks the version only when the request contains it.
 
-## Existing applications
+## Liquibase changelog
 
-The column is added to the entity's `added_entity` changelog, like any other field. On a database where that changelog already ran,
-regenerating changes its checksum: add the column with a new changeset instead (or use JHipster's incremental changelog), for example:
+The column is **not** added to JHipster's `<changelogDate>_added_entity_<Entity>.xml` changeset. Every locked entity gets its own changelog,
+included in the incremental section of `master.xml` (after the changelogs creating the tables and their constraints):
 
 ```xml
-<changeSet id="20260101000000-add-version-invoice" author="me">
+<!-- src/main/resources/config/liquibase/changelog/20261202013850_added_entity_lock_Invoice.xml -->
+<changeSet id="20261202013850-optimistic-lock-invoice" author="jhipster">
+  <preConditions onFail="MARK_RAN">
+    <not>
+      <columnExists tableName="invoice" columnName="version" />
+    </not>
+  </preConditions>
   <addColumn tableName="invoice">
     <column name="version" type="integer" defaultValueNumeric="0">
       <constraints nullable="false" />
@@ -159,6 +165,23 @@ regenerating changes its checksum: add the column with a new changeset instead (
   </addColumn>
 </changeSet>
 ```
+
+- **New entities**: the table is created by JHipster's changelog, then the column is added by this one.
+- **Existing entities and databases**: JHipster's changeset is untouched, so its checksum stays valid; the new changeset adds the column and
+  sets `0` on the existing rows. It works with and without JHipster's `incrementalChangelog`.
+- The date is generated once and saved in the entity configuration (`.jhipster/Invoice.json`), so regenerations rewrite the same file:
+
+  ```json
+  {
+    "annotations": {
+      "optimisticLock": true,
+      "optimisticLockChangelogDate": "20261202013850"
+    }
+  }
+  ```
+
+- Removing `@OptimisticLock` later stops generating the changelog and the `@Version` field, but does not drop the column: add a `dropColumn`
+  changeset if needed.
 
 # Development
 

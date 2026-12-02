@@ -1,6 +1,7 @@
 {
   "annotations": {
-    "changelogDate": "20210928234019"
+    "changelogDate": "20210928234019",
+    "optimisticLockChangelogDate": "20211001000003"
   },
   "applications": ["*"],
   "fields": [
