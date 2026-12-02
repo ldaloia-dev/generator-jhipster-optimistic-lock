@@ -1,0 +1,26 @@
+{
+  "generator-jhipster": {
+    "additionalSubGenerators": "",
+    "baseName": "optimistic-lock",
+    "cli": true,
+    "creationTimestamp": 1796172476455,
+    "defaultCommand": "generate-blueprint",
+    "dynamic": false,
+    "entities": [],
+    "generators": {
+      "spring-boot": {
+        "command": true,
+        "priorities": ["initializing", "preparingEachEntity", "writingEntities", "postWritingEntities"],
+        "sbs": true,
+        "written": true
+      }
+    },
+    "githubRepository": "ldaloia-dev/generator-jhipster-optimistic-lock",
+    "githubWorkflows": true,
+    "jhipsterVersion": "9.4.0",
+    "js": true,
+    "localBlueprint": false,
+    "sampleWritten": true,
+    "subGenerators": ["spring-boot"]
+  }
+}

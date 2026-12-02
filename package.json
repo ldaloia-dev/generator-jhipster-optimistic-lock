@@ -1,0 +1,60 @@
+{
+  "name": "generator-jhipster-optimistic-lock",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Description for Optimistic Lock",
+  "keywords": [
+    "yeoman-generator",
+    "jhipster-blueprint",
+    "jhipster-8"
+  ],
+  "license": "UNLICENSED",
+  "type": "module",
+  "bin": {
+    "jhipster-optimistic-lock": "cli/cli.cts"
+  },
+  "files": [
+    "cli",
+    "generators",
+    "!**/__*",
+    "!**/*.snap",
+    "!**/*.spec.?(c|m)?(j|t)s"
+  ],
+  "scripts": {
+    "ejslint": "ejslint generators/**/*.ejs",
+    "lint": "eslint",
+    "lint-fix": "npm run ejslint && npm run lint -- --fix",
+    "prepare": "husky",
+    "prettier-check": "prettier --check \"{,**/}*.{md,json,yml,html,cjs,mjs,js,cts,mts,ts,tsx,css,scss,vue,java}\"",
+    "prettier-format": "prettier --write \"{,**/}*.{md,json,yml,html,cjs,mjs,js,cts,mts,ts,tsx,css,scss,vue,java}\"",
+    "pretest": "npm run prettier-check && npm run lint && tsc",
+    "test": "vitest run",
+    "update-snapshot": "vitest run --update",
+    "vitest": "vitest"
+  },
+  "dependencies": {
+    "generator-jhipster": "9.4.0"
+  },
+  "devDependencies": {
+    "@vitest/browser-preview": "5.0.0",
+    "@vitest/expect": "5.0.0",
+    "ejs-lint": "2.0.1",
+    "eslint": "10.10.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-prettier": "5.5.6",
+    "globals": "17.12.0",
+    "husky": "9.1.7",
+    "jiti": "2.7.0",
+    "lint-staged": "17.5.1",
+    "prettier": "3.9.6",
+    "prettier-plugin-packagejson": "3.0.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.70.0",
+    "vitest": "5.0.0",
+    "yeoman-test": ">=10"
+  },
+  "engines": {
+    "generator-jhipster": "9.4.0",
+    "node": "^22.18.0 || >=24.11.0"
+  }
+}
