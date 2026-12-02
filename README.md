@@ -40,8 +40,7 @@ in every JHipster language:
 The blueprint does **not** replace JHipster templates. The field is added through a fragment
 (`_persistClass_.java.jhi.optimistic_lock`, sections `classAdditionalFieldsSection` and `classAdditionalFieldsMethodsSection`) merged into
 JHipster's entity root template, and the other changes edit the generated files. It can be combined with blueprints that replace the entity, DTO or
-mapper templates (e.g. [generator-jhipster-lombok](https://github.com/ldaloia-dev/generator-jhipster-lombok)) as long as they keep JHipster's
-fragment sections; with a Lombok DTO only the field is added and Lombok generates the accessors.
+mapper templates as long as they keep JHipster's fragment sections.
 
 ## Supported applications
 
