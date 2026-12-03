@@ -111,6 +111,15 @@ jobs:
           name: screenshots-${{ matrix.job-name || matrix.sample }}
           path: ${{ github.workspace }}/app/**/cypress/screenshots
           if-no-files-found: ignore
+      # TEMPORARY diagnostic: start the MongoDB test image the way Testcontainers does and print its log.
+      - name: Diagnose MongoDB container
+        if: always() && matrix.sample == 'sample-mongodb-app'
+        run: |
+          docker run -d --name mongo-diagnostic mongo:8.3.11 --replSet docker-rs || true
+          sleep 10
+          docker ps -a --filter name=mongo-diagnostic
+          docker logs mongo-diagnostic 2>&1 | tail -50 || true
+          uname -a; cat /proc/cpuinfo | grep -m1 flags | tr ' ' '\n' | grep -E '^avx' || true
       - name: Dump docker logs
         if: always()
         run: |
