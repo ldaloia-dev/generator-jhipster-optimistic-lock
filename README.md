@@ -1,6 +1,6 @@
 # generator-jhipster-optimistic-lock
 
-> JHipster blueprint that adds JPA optimistic locking (`@Version`) to the generated SQL entities
+> JHipster blueprint that adds optimistic locking (`@Version`) to the generated SQL (JPA, R2DBC), MongoDB and Neo4j entities
 
 [![NPM version][npm-image]][npm-url]
 [![Generator][github-generator-image]][github-generator-url]
@@ -8,7 +8,8 @@
 
 # Introduction
 
-This is a [JHipster](https://www.jhipster.tech/) blueprint. For the selected entities it generates:
+This is a [JHipster](https://www.jhipster.tech/) blueprint. For the selected entities of a JPA application it generates the changes below;
+R2DBC, MongoDB and Neo4j applications get the same REST behavior with the differences listed in [Supported applications](#supported-applications).
 
 | Layer             | Change                                                                                                                                                      |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -23,7 +24,7 @@ This is a [JHipster](https://www.jhipster.tech/) blueprint. For the selected ent
 | Integration tests | the generated `<Entity>ResourceIT` deletes the inserted entity by id (its version is stale after an update)                                                 |
 
 The `409 Conflict` response is produced by JHipster's own `ExceptionTranslator`, which maps any `ConcurrencyFailureException`
-(Hibernate's `ObjectOptimisticLockingFailureException` included) to `409` with the `error.concurrencyFailure` message, already translated
+(Hibernate's `ObjectOptimisticLockingFailureException` and Spring's `OptimisticLockingFailureException` included) to `409` with the `error.concurrencyFailure` message, already translated
 in every JHipster language:
 
 ```json
@@ -72,6 +73,15 @@ As this is a [JHipster](https://www.jhipster.tech/) blueprint, we expect you hav
 | Blueprint | JHipster | Node.js                  | Java |
 | --------- | -------- | ------------------------ | ---- |
 | 0.x       | 9.4.0    | ^22.18.0 \|\| >= 24.11.0 | 21   |
+
+| Blueprint | Supported databases                                          |
+| --------- | ------------------------------------------------------------ |
+| 0.1       | SQL (JPA)                                                    |
+| 0.2       | SQL (JPA, R2DBC), MongoDB and Neo4j, imperative and reactive |
+
+JHipster 9.4.0 pins `mongo:8.3.11`, which refuses to start on Linux kernels 6.19 and newer
+([SERVER-121912](https://jira.mongodb.org/browse/SERVER-121912)). This does not depend on the blueprint: on such hosts use another MongoDB image
+in `src/main/docker/mongodb.yml` and `src/test/java/**/config/MongoDbTestContainer.java` (the samples workflow uses `mongo:8.0`).
 
 # Installation
 

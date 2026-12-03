@@ -1,14 +1,17 @@
 {
   "name": "generator-jhipster-optimistic-lock",
   "version": "0.1.0",
-  "description": "A JHipster blueprint that adds JPA optimistic locking (@Version) to SQL entities.",
+  "description": "A JHipster blueprint that adds optimistic locking (@Version) to SQL (JPA, R2DBC), MongoDB and Neo4j entities.",
   "keywords": [
     "yeoman-generator",
     "jhipster-blueprint",
     "jhipster-9",
     "optimistic-lock",
     "jpa",
-    "hibernate"
+    "hibernate",
+    "r2dbc",
+    "mongodb",
+    "neo4j"
   ],
   "homepage": "https://github.com/ldaloia-dev/generator-jhipster-optimistic-lock#readme",
   "bugs": {
