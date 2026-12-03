@@ -1,0 +1,31 @@
+package <%= packageName %>.config.dbmigrations;
+
+import io.mongock.api.annotations.ChangeUnit;
+import io.mongock.api.annotations.Execution;
+import io.mongock.api.annotations.RollbackExecution;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
+
+/**
+ * Added by generator-jhipster-optimistic-lock: initializes the version of the existing <%- entityClass %> documents to 0.
+ * Spring Data considers a document without version as new, so an update of such a document would be inserted again.
+ */
+@ChangeUnit(id = "<%- optimisticLockChangelogDate %>-optimistic-lock-<%- entityTableName %>", order = "<%- optimisticLockChangelogDate %>")
+public class <%- optimisticLockMigrationClass %> {
+
+    private final MongoTemplate template;
+
+    public <%- optimisticLockMigrationClass %>(MongoTemplate template) {
+        this.template = template;
+    }
+
+    @Execution
+    public void changeSet() {
+        template.updateMulti(Query.query(Criteria.where("version").exists(false)), Update.update("version", 0), "<%- entityTableName %>");
+    }
+
+    @RollbackExecution
+    public void rollback() {}
+}
