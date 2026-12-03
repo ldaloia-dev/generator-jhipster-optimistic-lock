@@ -45,7 +45,9 @@ mapper templates as long as they keep JHipster's fragment sections.
 ## Supported applications
 
 - SQL databases, imperative (Spring Data JPA) and reactive (Spring Data R2DBC).
-- MongoDB, imperative and reactive. Cassandra, Couchbase and Neo4j are ignored.
+- MongoDB and Neo4j, imperative and reactive.
+- Cassandra and Couchbase are ignored: Cassandra cannot initialize the version of the existing rows with a single statement and checks it through
+  lightweight transactions, Couchbase maps `@Version` to the document CAS, a 64-bit value that JavaScript clients cannot send back exactly.
 - Reactive applications get Spring Data's `@org.springframework.data.annotation.Version` with `@Column("version")` and the same Liquibase changelog.
   Spring Data R2DBC increments the version and checks it on update, so `save` is used as is (no `saveAndFlush`), and a stale `PATCH` raises Spring's
   `OptimisticLockingFailureException`, translated to `409 Conflict` like the JPA one.
@@ -53,6 +55,8 @@ mapper templates as long as they keep JHipster's fragment sections.
   change unit `config/dbmigrations/OptimisticLock<Entity>Migration.java` sets `version` to `0` on the existing documents that have none, otherwise
   Spring Data would consider them new and insert them again on update. As with R2DBC, `save` is used as is and a stale `PATCH` raises
   `OptimisticLockingFailureException`.
+- Neo4j applications get `@org.springframework.data.annotation.Version` with `@Property("version")` and a neo4j-migrations Java migration
+  `config/neo4j/V<date>__OptimisticLock<Entity>.java` that sets `version` to `0` on the existing nodes that have none.
 - The built-in `User` entity, embedded entities and entities with an existing `version` field are skipped (with a warning for the latter).
 - Client: the server side works with every client; Angular needs the model/form change applied by the blueprint.
   React and Vue already send back every property of the loaded entity.

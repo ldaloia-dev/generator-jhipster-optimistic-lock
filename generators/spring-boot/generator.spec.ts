@@ -340,8 +340,50 @@ describe('SubGenerator spring-boot of optimistic-lock JHipster blueprint', () =>
   }
 
   for (const [title, config] of [
-    ['a Cassandra application', { databaseType: 'cassandra' }],
     ['a Neo4j application', { databaseType: 'neo4j' }],
+    ['a reactive Neo4j application', { databaseType: 'neo4j', reactive: true }],
+  ] as const) {
+    describe(`with ${title}`, () => {
+      beforeAll(async () => {
+        await runBlueprint(config);
+      });
+
+      it('should add the Spring Data @Version field mapped with @Property', () => {
+        for (const entityName of ['Blog', 'Post']) {
+          result.assertFileContent(
+            `${SRC}domain/${entityName}.java`,
+            /@org\.springframework\.data\.annotation\.Version\s+@Property\("version"\)\s+private Long version;/,
+          );
+        }
+        result.assertFileContent(`${SRC}domain/Blog.java`, 'public Long getVersion()');
+        result.assertFileContent(`${SRC}service/dto/PostDTO.java`, /private String id;\s+private Long version;/);
+        result.assertFileContent(`${SRC}service/dto/PostDTO.java`, 'public void setVersion(Long version)');
+        result.assertNoFileContent(`${SRC}domain/Tag.java`, 'getVersion()');
+      });
+
+      it('should write a neo4j-migrations Java migration initializing the version of existing nodes', () => {
+        const migration = `${SRC}config/neo4j/V20200101000010__OptimisticLockPost.java`;
+        result.assertFileContent(migration, 'public class V20200101000010__OptimisticLockPost implements JavaBasedMigration {');
+        result.assertFileContent(migration, '"MATCH (n:post) WHERE n.version IS NULL SET n.version = 0"');
+        result.assertFile(`${SRC}config/neo4j/V${lockChangelogDate('Blog')}__OptimisticLockBlog.java`);
+        result.assertNoFile(`${CHANGELOG}20200101000010_added_entity_lock_Post.xml`);
+        result.assertNoFile(`${SRC}config/dbmigrations/OptimisticLockPostMigration.java`);
+      });
+
+      it('should check the version on full and partial updates', () => {
+        result.assertFileContent(`${SRC}web/rest/BlogResource.java`, /if \(blog\.getVersion\(\) == null\) \{/);
+        result.assertFileContent(
+          `${SRC}web/rest/BlogResource.java`,
+          'throw new OptimisticLockingFailureException("Stale version of Blog " + existingBlog.getId());',
+        );
+        result.assertNoFileContent(`${SRC}web/rest/BlogResource.java`, 'saveAndFlush');
+      });
+    });
+  }
+
+  for (const [title, config] of [
+    ['a Cassandra application', { databaseType: 'cassandra' }],
+    ['a Couchbase application', { databaseType: 'couchbase' }],
   ] as const) {
     describe(`with ${title}`, () => {
       beforeAll(async () => {

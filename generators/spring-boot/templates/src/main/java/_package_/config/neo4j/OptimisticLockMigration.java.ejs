@@ -1,0 +1,19 @@
+package <%= packageName %>.config.neo4j;
+
+import ac.simons.neo4j.migrations.core.JavaBasedMigration;
+import ac.simons.neo4j.migrations.core.MigrationContext;
+import org.neo4j.driver.Session;
+
+/**
+ * Added by generator-jhipster-optimistic-lock: initializes the version of the existing <%- entityClass %> nodes to 0.
+ * Spring Data considers a node without version as new, so an update of such a node would be created again.
+ */
+public class <%- optimisticLockNeo4jMigrationClass %> implements JavaBasedMigration {
+
+    @Override
+    public void apply(MigrationContext context) {
+        try (Session session = context.getSession()) {
+            session.executeWrite(t -> t.run("MATCH (n:<%- entityTableName %>) WHERE n.version IS NULL SET n.version = 0").consume());
+        }
+    }
+}

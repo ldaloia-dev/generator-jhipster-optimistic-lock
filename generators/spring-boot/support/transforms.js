@@ -28,13 +28,13 @@ export const addJavaImport = (content, importStatement) => {
  * Getter and setter are added after the primary key setter, when the DTO declares explicit accessors
  * (a DTO managed by Lombok has no setter to anchor to and gets its accessors from Lombok).
  */
-export const addVersionToDto = (content, { primaryKeyName }) => {
+export const addVersionToDto = (content, { primaryKeyName, versionType = 'Integer' }) => {
   if (new RegExp(`\\s${VERSION_FIELD};`).test(content)) return content;
   const fieldRegExp = new RegExp(`(\\n([ \\t]*)private [\\w.<>, ]+ ${escapeRegExp(primaryKeyName)};\\n)`);
   const fieldMatch = fieldRegExp.exec(content);
   if (!fieldMatch) return content;
   const indent = fieldMatch[2];
-  content = content.replace(fieldRegExp, `$1\n${indent}private Integer ${VERSION_FIELD};\n`);
+  content = content.replace(fieldRegExp, `$1\n${indent}private ${versionType} ${VERSION_FIELD};\n`);
   const setterName = `set${primaryKeyName.charAt(0).toUpperCase()}${primaryKeyName.slice(1)}`;
   const setterRegExp = new RegExp(`(\\n([ \\t]*)public void ${setterName}\\([^)]*\\) \\{\\n[^}]*\\}\\n)`);
   const setterMatch = setterRegExp.exec(content);
@@ -43,11 +43,11 @@ export const addVersionToDto = (content, { primaryKeyName }) => {
   return content.replace(
     setterRegExp,
     `$1
-${methodIndent}public Integer getVersion() {
+${methodIndent}public ${versionType} getVersion() {
 ${methodIndent}    return ${VERSION_FIELD};
 ${methodIndent}}
 
-${methodIndent}public void setVersion(Integer ${VERSION_FIELD}) {
+${methodIndent}public void setVersion(${versionType} ${VERSION_FIELD}) {
 ${methodIndent}    this.${VERSION_FIELD} = ${VERSION_FIELD};
 ${methodIndent}}
 `,

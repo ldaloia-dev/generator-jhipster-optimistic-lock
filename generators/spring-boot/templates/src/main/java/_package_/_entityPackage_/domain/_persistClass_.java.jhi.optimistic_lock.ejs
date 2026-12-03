@@ -4,6 +4,7 @@
  JPA: `jakarta.persistence.*` is already imported by JHipster's jakarta_persistence fragment.
  R2DBC: `org.springframework.data.relational.core.mapping.Column` is already imported by JHipster's entity template.
  MongoDB: `org.springframework.data.mongodb.core.mapping.Field` is already imported by JHipster's entity template.
+ Neo4j: `org.springframework.data.neo4j.core.schema.Property` is already imported by JHipster's entity template.
 -%>
 <&_ if (fragment.classAdditionalFieldsSection) { -&>
 
@@ -11,6 +12,10 @@
     @org.springframework.data.annotation.Version
     @Field("version")
     private Integer version;
+<%_ } else if (databaseTypeNeo4j) { _%>
+    @org.springframework.data.annotation.Version
+    @Property("version")
+    private <%- optimisticLockVersionType %> version;
 <%_ } else if (reactive) { _%>
     @org.springframework.data.annotation.Version
     @Column("version")
@@ -22,11 +27,11 @@
 <%_ } _%>
 <&_ } -&>
 <&_ if (fragment.classAdditionalFieldsMethodsSection) { -&>
-    public Integer getVersion() {
+    public <%- optimisticLockVersionType %> getVersion() {
         return this.version;
     }
 
-    public void setVersion(Integer version) {
+    public void setVersion(<%- optimisticLockVersionType %> version) {
         this.version = version;
     }
 <&_ } -&>
