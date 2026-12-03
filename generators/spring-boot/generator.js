@@ -13,6 +13,8 @@ import {
 } from './support/transforms.js';
 /** JDL annotation `@OptimisticLock`, stored by JHipster as `annotations.optimisticLock`. */
 export const OPTIMISTIC_LOCK_ANNOTATION = 'optimisticLock';
+/** `databaseType` values with Spring Data `@Version` support implemented by the blueprint. */
+const SUPPORTED_DATABASE_TYPES = ['sql', 'mongodb'];
 /** Translation of the `versionnull` error key, sent by the update endpoint when the version is missing. */
 const VERSION_NULL_TRANSLATIONS = {
   en: 'The version is missing: reload the data and try again.',
@@ -23,7 +25,10 @@ const parseAnnotation = value => {
   if (typeof value === 'boolean') return value;
   return String(value).toLowerCase() !== 'false';
 };
-/** Entity annotation holding the date of the entity's dedicated Liquibase changelog (`<date>_added_entity_lock_<Entity>.xml`). */
+/**
+ * Entity annotation holding the date of the entity's dedicated database migration:
+ * the Liquibase changelog `<date>_added_entity_lock_<Entity>.xml` (SQL) or the Mongock change unit ordered by this date (MongoDB).
+ */
 export const OPTIMISTIC_LOCK_CHANGELOG_DATE_ANNOTATION = 'optimisticLockChangelogDate';
 
 export default class extends SpringBootGenerator {
@@ -40,7 +45,7 @@ export default class extends SpringBootGenerator {
     return this.asConfiguringEachEntityTaskGroup({
       configureOptimisticLockChangelogDate({ entityConfig }) {
         const { databaseType } = this.jhipsterConfigWithDefaults;
-        if (databaseType !== 'sql' || !this.isOptimisticLockRequested(entityConfig.annotations)) return;
+        if (!SUPPORTED_DATABASE_TYPES.includes(databaseType) || !this.isOptimisticLockRequested(entityConfig.annotations)) return;
         if (entityConfig.annotations?.[OPTIMISTIC_LOCK_CHANGELOG_DATE_ANNOTATION]) return;
         // Saved in .jhipster/<Entity>.json: regenerations write the same changelog instead of a new one.
         entityConfig.annotations = { ...entityConfig.annotations, [OPTIMISTIC_LOCK_CHANGELOG_DATE_ANNOTATION]: this.nextTimestamp() };
@@ -55,11 +60,12 @@ export default class extends SpringBootGenerator {
         const requested = this.isOptimisticLockRequested(entity.annotations);
         entityWithLock.optimisticLock = false;
         if (!requested) return;
-        // Imperative (JPA) and reactive (R2DBC) SQL applications.
-        const supported = application.databaseTypeSql && !entity.builtIn && !entity.embedded && !entity.skipServer;
+        // SQL (JPA or R2DBC) and MongoDB applications, imperative or reactive.
+        const supported =
+          (application.databaseTypeSql || application.databaseTypeMongodb) && !entity.builtIn && !entity.embedded && !entity.skipServer;
         if (!supported) {
           if (annotation) {
-            this.log.warn(`@OptimisticLock ignored on ${entity.name}: only SQL entities are supported.`);
+            this.log.warn(`@OptimisticLock ignored on ${entity.name}: only SQL and MongoDB entities are supported.`);
           }
           return;
         }
@@ -71,6 +77,7 @@ export default class extends SpringBootGenerator {
         entityWithLock.optimisticLockChangelogDate =
           entity.annotations?.[OPTIMISTIC_LOCK_CHANGELOG_DATE_ANNOTATION] ?? entity.changelogDate;
         entityWithLock.optimisticLockChangelogName = `${entityWithLock.optimisticLockChangelogDate}_added_entity_lock_${entity.entityClass}`;
+        entityWithLock.optimisticLockMigrationClass = `OptimisticLock${entity.entityClass}Migration`;
       },
     });
   }
@@ -89,8 +96,24 @@ export default class extends SpringBootGenerator {
           });
         }
       },
+      async writeOptimisticLockMongockMigration({ application, entities }) {
+        if (!application.databaseTypeMongodb) return;
+        for (const entity of entities.filter(entity => entity.optimisticLock)) {
+          // A Mongock change unit, scanned by JHipster's `mongock.migration-scan-package` (config.dbmigrations).
+          await this.writeFiles({
+            blocks: [
+              {
+                path: 'src/main/java/_package_/config/dbmigrations/',
+                renameTo: ctx => `${ctx.javaPackageSrcDir}config/dbmigrations/${ctx.optimisticLockMigrationClass}.java`,
+                templates: ['OptimisticLockMigration.java'],
+              },
+            ],
+            context: { ...application, ...entity },
+          });
+        }
+      },
       async writeOptimisticLockChangelog({ application, entities }) {
-        if (this.options.skipDbChangelog) return;
+        if (this.options.skipDbChangelog || !application.databaseTypeSql) return;
         for (const entity of entities.filter(entity => entity.optimisticLock)) {
           // A dedicated changelog: JHipster's added_entity changeset is left untouched, so databases where it already ran
           // keep a valid checksum and get the column through this changelog.
@@ -119,8 +142,8 @@ export default class extends SpringBootGenerator {
           });
         }
       },
-      addOptimisticLockChangelogToMaster({ entities, source }) {
-        if (this.options.skipDbChangelog) return;
+      addOptimisticLockChangelogToMaster({ application, entities, source }) {
+        if (this.options.skipDbChangelog || !application.databaseTypeSql) return;
         for (const entity of entities.filter(entity => entity.optimisticLock)) {
           // Incremental section: after the changelogs creating the tables and their constraints.
           source.addLiquibaseIncrementalChangelog?.({ changelogName: entity.optimisticLockChangelogName });
@@ -129,7 +152,8 @@ export default class extends SpringBootGenerator {
       addOptimisticLockToGeneratedFiles({ application, entities }) {
         for (const entity of entities.filter(entity => entity.optimisticLock)) {
           const { entityClass, entityAbsoluteFolder, entityInstance, primaryKey, restInstance } = entity;
-          const { reactive } = application;
+          // Spring Data JPA: imperative SQL. R2DBC and MongoDB have no spring-orm, no persistence context and no saveAndFlush.
+          const jpa = application.databaseTypeSql && !application.reactive;
           const javaFolder = `${application.srcMainJava}${entityAbsoluteFolder}/`;
           const primaryKeyName = primaryKey?.name ?? 'id';
           const primaryKeyGetter = primaryKey?.propertySupplierName ?? 'getId';
@@ -149,9 +173,9 @@ export default class extends SpringBootGenerator {
               `web/rest/${entityClass}Resource.java`,
             ]) {
               this.editFile(`${javaFolder}${file}`, { ignoreNonExisting: true }, content => {
-                content = addPartialUpdateVersionCheck(content, { entityClass, restInstance, primaryKeyGetter, reactive });
-                // R2DBC has no persistence context: `save` already returns the incremented version.
-                return reactive ? content : useSaveAndFlush(content, { entityInstance });
+                content = addPartialUpdateVersionCheck(content, { entityClass, restInstance, primaryKeyGetter, jpa });
+                // Without a persistence context `save` already returns the incremented version.
+                return jpa ? useSaveAndFlush(content, { entityInstance }) : content;
               });
             }
             this.editFile(

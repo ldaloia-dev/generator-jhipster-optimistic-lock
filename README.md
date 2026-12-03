@@ -44,10 +44,15 @@ mapper templates as long as they keep JHipster's fragment sections.
 
 ## Supported applications
 
-- SQL databases, imperative (Spring Data JPA) and reactive (Spring Data R2DBC). MongoDB, Cassandra, Couchbase and Neo4j are ignored.
+- SQL databases, imperative (Spring Data JPA) and reactive (Spring Data R2DBC).
+- MongoDB, imperative and reactive. Cassandra, Couchbase and Neo4j are ignored.
 - Reactive applications get Spring Data's `@org.springframework.data.annotation.Version` with `@Column("version")` and the same Liquibase changelog.
   Spring Data R2DBC increments the version and checks it on update, so `save` is used as is (no `saveAndFlush`), and a stale `PATCH` raises Spring's
   `OptimisticLockingFailureException`, translated to `409 Conflict` like the JPA one.
+- MongoDB applications get `@org.springframework.data.annotation.Version` with `@Field("version")`. Instead of a Liquibase changelog, a Mongock
+  change unit `config/dbmigrations/OptimisticLock<Entity>Migration.java` sets `version` to `0` on the existing documents that have none, otherwise
+  Spring Data would consider them new and insert them again on update. As with R2DBC, `save` is used as is and a stale `PATCH` raises
+  `OptimisticLockingFailureException`.
 - The built-in `User` entity, embedded entities and entities with an existing `version` field are skipped (with a warning for the latter).
 - Client: the server side works with every client; Angular needs the model/form change applied by the blueprint.
   React and Vue already send back every property of the loaded entity.

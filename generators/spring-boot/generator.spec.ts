@@ -271,16 +271,89 @@ describe('SubGenerator spring-boot of optimistic-lock JHipster blueprint', () =>
     });
   });
 
-  describe('with a MongoDB application', () => {
-    beforeAll(async () => {
-      await runBlueprint({ databaseType: 'mongodb', optimisticLockAllEntities: true });
-    });
+  for (const [title, config] of [
+    ['a MongoDB application', { databaseType: 'mongodb' }],
+    ['a reactive MongoDB application', { databaseType: 'mongodb', reactive: true }],
+  ] as const) {
+    describe(`with ${title}`, () => {
+      beforeAll(async () => {
+        await runBlueprint(config);
+      });
 
-    it('should not add optimistic locking', () => {
-      result.assertNoFileContent(`${SRC}domain/Blog.java`, '@Version');
-      result.assertNoFileContent(`${SRC}web/rest/BlogResource.java`, 'getVersion()');
+      it('should add the Spring Data @Version field mapped with @Field', () => {
+        for (const entityName of ['Blog', 'Post']) {
+          result.assertFileContent(
+            `${SRC}domain/${entityName}.java`,
+            /@org\.springframework\.data\.annotation\.Version\s+@Field\("version"\)\s+private Integer version;/,
+          );
+          result.assertFileContent(`${SRC}domain/${entityName}.java`, 'public Integer getVersion()');
+        }
+        result.assertNoFileContent(`${SRC}domain/Tag.java`, 'getVersion()');
+        result.assertNoFileContent(`${SRC}domain/Release.java`, 'getVersion()');
+      });
+
+      it('should write a Mongock change unit initializing the version of existing documents', () => {
+        const date = lockChangelogDate('Post');
+        expect(date).toBe('20200101000010');
+        const migration = `${SRC}config/dbmigrations/OptimisticLockPostMigration.java`;
+        result.assertFileContent(migration, `@ChangeUnit(id = "${date}-optimistic-lock-post", order = "${date}")`);
+        result.assertFileContent(
+          migration,
+          'template.updateMulti(Query.query(Criteria.where("version").exists(false)), Update.update("version", 0), "post");',
+        );
+        expect(lockChangelogDate('Blog')).toMatch(/^\d{14}$/);
+        result.assertFile(`${SRC}config/dbmigrations/OptimisticLockBlogMigration.java`);
+        result.assertNoFile(`${SRC}config/dbmigrations/OptimisticLockTagMigration.java`);
+        expect(lockChangelogDate('Tag')).toBeUndefined();
+      });
+
+      it('should not write Liquibase changelogs', () => {
+        result.assertNoFile(`${CHANGELOG}20200101000010_added_entity_lock_Post.xml`);
+      });
+
+      it('should check the version on full and partial updates', () => {
+        result.assertFileContent(`${SRC}web/rest/BlogResource.java`, /if \(blog\.getVersion\(\) == null\) \{/);
+        result.assertFileContent(`${SRC}web/rest/PostResource.java`, /if \(postDTO\.getVersion\(\) == null\) \{/);
+        result.assertFileContent(
+          `${SRC}web/rest/BlogResource.java`,
+          'throw new OptimisticLockingFailureException("Stale version of Blog " + existingBlog.getId());',
+        );
+        result.assertFileContent(
+          `${SRC}service/impl/PostServiceImpl.java`,
+          'throw new OptimisticLockingFailureException("Stale version of Post " + existingPost.getId());',
+        );
+        result.assertNoFileContent(`${SRC}web/rest/BlogResource.java`, 'saveAndFlush');
+        result.assertNoFileContent(`${SRC}web/rest/BlogResource.java`, 'ObjectOptimisticLockingFailureException');
+      });
+
+      it('should add the version to the DTO', () => {
+        result.assertFileContent(`${SRC}service/dto/PostDTO.java`, /private String id;\s+private Integer version;/);
+      });
+
+      it('should delete the inserted entity by id in generated integration tests', () => {
+        result.assertFileContent(
+          `src/test/java/com/mycompany/myapp/web/rest/BlogResourceIT.java`,
+          'blogRepository.deleteById(insertedBlog.getId())',
+        );
+      });
     });
-  });
+  }
+
+  for (const [title, config] of [
+    ['a Cassandra application', { databaseType: 'cassandra' }],
+    ['a Neo4j application', { databaseType: 'neo4j' }],
+  ] as const) {
+    describe(`with ${title}`, () => {
+      beforeAll(async () => {
+        await runBlueprint({ ...config, optimisticLockAllEntities: true });
+      });
+
+      it('should not add optimistic locking', () => {
+        result.assertNoFileContent(`${SRC}domain/Blog.java`, 'getVersion()');
+        result.assertNoFileContent(`${SRC}web/rest/BlogResource.java`, 'getVersion()');
+      });
+    });
+  }
 
   describe('with an Angular application', () => {
     beforeAll(async () => {

@@ -234,12 +234,12 @@ describe('optimistic-lock transforms', () => {
       expect(addPartialUpdateVersionCheck(content, { entityClass: 'Blog', restInstance: 'blog', primaryKeyGetter: 'getId' })).toBe(content);
     });
 
-    it('should throw Spring DAO OptimisticLockingFailureException in reactive applications', () => {
+    it('should throw Spring DAO OptimisticLockingFailureException outside JPA', () => {
       const content = addPartialUpdateVersionCheck(REACTIVE_RESOURCE, {
         entityClass: 'Blog',
         restInstance: 'blog',
         primaryKeyGetter: 'getId',
-        reactive: true,
+        jpa: false,
       });
       expect(content).toContain(`.map(existingBlog -> {
                     if (blog.getVersion() != null && !blog.getVersion().equals(existingBlog.getVersion())) {

@@ -3,10 +3,15 @@
  EJS fragments process % delimiter tags in the template and & delimiter tags during the merge process.
  JPA: `jakarta.persistence.*` is already imported by JHipster's jakarta_persistence fragment.
  R2DBC: `org.springframework.data.relational.core.mapping.Column` is already imported by JHipster's entity template.
+ MongoDB: `org.springframework.data.mongodb.core.mapping.Field` is already imported by JHipster's entity template.
 -%>
 <&_ if (fragment.classAdditionalFieldsSection) { -&>
 
-<%_ if (reactive) { _%>
+<%_ if (databaseTypeMongodb) { _%>
+    @org.springframework.data.annotation.Version
+    @Field("version")
+    private Integer version;
+<%_ } else if (reactive) { _%>
     @org.springframework.data.annotation.Version
     @Column("version")
     private Integer version;
