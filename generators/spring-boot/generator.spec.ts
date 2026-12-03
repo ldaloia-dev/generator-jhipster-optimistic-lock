@@ -213,21 +213,74 @@ describe('SubGenerator spring-boot of optimistic-lock JHipster blueprint', () =>
     });
   });
 
-  for (const [title, config] of [
-    ['a reactive application', { reactive: true }],
-    ['a MongoDB application', { databaseType: 'mongodb' }],
-  ] as const) {
-    describe(`with ${title}`, () => {
-      beforeAll(async () => {
-        await runBlueprint({ ...config, optimisticLockAllEntities: true });
-      });
-
-      it('should not add optimistic locking', () => {
-        result.assertNoFileContent(`${SRC}domain/Blog.java`, '@Version');
-        result.assertNoFileContent(`${SRC}web/rest/BlogResource.java`, 'getVersion()');
-      });
+  describe('with a reactive (R2DBC) application', () => {
+    beforeAll(async () => {
+      await runBlueprint({ reactive: true });
     });
-  }
+
+    it('should add the Spring Data @Version field and the Liquibase column to annotated entities', () => {
+      for (const entityName of ['Blog', 'Post']) {
+        result.assertFileContent(
+          `${SRC}domain/${entityName}.java`,
+          /@org\.springframework\.data\.annotation\.Version\s+@Column\("version"\)\s+private Integer version;/,
+        );
+        result.assertNoFileContent(`${SRC}domain/${entityName}.java`, '@Column(name = "version"');
+        result.assertFileContent(`${SRC}domain/${entityName}.java`, 'public Integer getVersion()');
+        result.assertFileContent(`${CHANGELOG}${lockChangelogDate(entityName)}_added_entity_lock_${entityName}.xml`, VERSION_COLUMN);
+      }
+      assertNoOptimisticLock('Tag');
+      assertNoOptimisticLock('Release');
+    });
+
+    it('should add the version to the DTO', () => {
+      result.assertFileContent(`${SRC}service/dto/PostDTO.java`, /private Long id;\s+private Integer version;/);
+    });
+
+    it('should require the version on full update', () => {
+      const versionRequired = (instance: string) =>
+        new RegExp(
+          `"idnotfound"\\)\\);\\s+\\}\\s+if \\(${instance}\\.getVersion\\(\\) == null\\) \\{\\s+return Mono\\.error\\(new BadRequestAlertException\\("A version is required to update an entity", ENTITY_NAME, "versionnull"\\)\\);`,
+        );
+      result.assertFileContent(`${SRC}web/rest/BlogResource.java`, versionRequired('blog'));
+      result.assertFileContent(`${SRC}web/rest/PostResource.java`, versionRequired('postDTO'));
+    });
+
+    it('should reject a stale version on partial update with a Spring DAO exception', () => {
+      const staleCheck = (instance: string, entityClass: string) =>
+        new RegExp(
+          `\\.map\\(existing${entityClass} -> \\{\\s+if \\(${instance}\\.getVersion\\(\\) != null && !${instance}\\.getVersion\\(\\)\\.equals\\(existing${entityClass}\\.getVersion\\(\\)\\)\\) \\{\\s+throw new OptimisticLockingFailureException\\("Stale version of ${entityClass} " \\+ existing${entityClass}\\.getId\\(\\)\\);`,
+        );
+      result.assertFileContent(`${SRC}web/rest/BlogResource.java`, staleCheck('blog', 'Blog'));
+      result.assertFileContent(`${SRC}service/impl/PostServiceImpl.java`, staleCheck('postDTO', 'Post'));
+      for (const file of ['web/rest/BlogResource.java', 'service/impl/PostServiceImpl.java']) {
+        result.assertFileContent(`${SRC}${file}`, 'import org.springframework.dao.OptimisticLockingFailureException;');
+        result.assertNoFileContent(`${SRC}${file}`, 'ObjectOptimisticLockingFailureException');
+      }
+    });
+
+    it('should not use saveAndFlush, which R2DBC repositories do not have', () => {
+      result.assertNoFileContent(`${SRC}web/rest/BlogResource.java`, 'saveAndFlush');
+      result.assertNoFileContent(`${SRC}service/impl/PostServiceImpl.java`, 'saveAndFlush');
+    });
+
+    it('should delete the inserted entity by id in generated integration tests', () => {
+      result.assertFileContent(
+        `src/test/java/com/mycompany/myapp/web/rest/BlogResourceIT.java`,
+        'blogRepository.deleteById(insertedBlog.getId()).block();',
+      );
+    });
+  });
+
+  describe('with a MongoDB application', () => {
+    beforeAll(async () => {
+      await runBlueprint({ databaseType: 'mongodb', optimisticLockAllEntities: true });
+    });
+
+    it('should not add optimistic locking', () => {
+      result.assertNoFileContent(`${SRC}domain/Blog.java`, '@Version');
+      result.assertNoFileContent(`${SRC}web/rest/BlogResource.java`, 'getVersion()');
+    });
+  });
 
   describe('with an Angular application', () => {
     beforeAll(async () => {

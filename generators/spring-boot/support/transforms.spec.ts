@@ -105,6 +105,48 @@ export class PostFormService {
 }
 `;
 
+const REACTIVE_RESOURCE = `package com.mycompany.myapp.web.rest;
+
+import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Mono;
+
+public class BlogResource {
+
+    @PutMapping("/{id}")
+    public Mono<ResponseEntity<Blog>> updateBlog(@PathVariable(value = "id", required = false) final Long id, @Valid @RequestBody Blog blog)
+        throws URISyntaxException {
+        if (blog.getId() == null) {
+            throw new BadRequestAlertException("Invalid id", ENTITY_NAME, "idnull");
+        }
+
+        return blogRepository.existsById(id).flatMap(exists -> {
+            if (!exists) {
+                return Mono.error(new BadRequestAlertException("Entity not found", ENTITY_NAME, "idnotfound"));
+            }
+
+            return blogRepository
+                .save(blog)
+                .map(result -> ResponseEntity.ok().body(result));
+        });
+    }
+
+    @PatchMapping(value = "/{id}", consumes = { "application/json", "application/merge-patch+json" })
+    public Mono<ResponseEntity<Blog>> partialUpdateBlog(@PathVariable(value = "id", required = false) final Long id, @NotNull @RequestBody Blog blog) {
+        return blogRepository.existsById(id).flatMap(exists -> {
+            Mono<Blog> result = blogRepository
+                .findById(blog.getId())
+                .map(existingBlog -> {
+                    updateIfPresent(existingBlog::setName, blog.getName());
+
+                    return existingBlog;
+                })
+                .flatMap(blogRepository::save);
+            return result;
+        });
+    }
+}
+`;
+
 describe('optimistic-lock transforms', () => {
   describe('addJavaImport', () => {
     it('should add the import after the last Spring import', () => {
@@ -165,6 +207,21 @@ describe('optimistic-lock transforms', () => {
     });
   });
 
+  describe('addUpdateVersionRequiredCheck in a reactive resource', () => {
+    it('should return a Mono error after the idnotfound check', () => {
+      const content = addUpdateVersionRequiredCheck(REACTIVE_RESOURCE, { entityClass: 'Blog', restInstance: 'blog' });
+      expect(content).toContain(`"idnotfound"));
+            }
+
+            if (blog.getVersion() == null) {
+                return Mono.error(new BadRequestAlertException("A version is required to update an entity", ENTITY_NAME, "versionnull"));
+            }
+
+            return blogRepository`);
+      expect(addUpdateVersionRequiredCheck(content, { entityClass: 'Blog', restInstance: 'blog' })).toBe(content);
+    });
+  });
+
   describe('addPartialUpdateVersionCheck', () => {
     it('should reject a stale version before copying the properties', () => {
       const content = addPartialUpdateVersionCheck(RESOURCE, { entityClass: 'Blog', restInstance: 'blog', primaryKeyGetter: 'getId' });
@@ -175,6 +232,22 @@ describe('optimistic-lock transforms', () => {
                 updateIfPresent(existingBlog::setName, blog.getName());`);
       expect(content).toContain('import org.springframework.orm.ObjectOptimisticLockingFailureException;');
       expect(addPartialUpdateVersionCheck(content, { entityClass: 'Blog', restInstance: 'blog', primaryKeyGetter: 'getId' })).toBe(content);
+    });
+
+    it('should throw Spring DAO OptimisticLockingFailureException in reactive applications', () => {
+      const content = addPartialUpdateVersionCheck(REACTIVE_RESOURCE, {
+        entityClass: 'Blog',
+        restInstance: 'blog',
+        primaryKeyGetter: 'getId',
+        reactive: true,
+      });
+      expect(content).toContain(`.map(existingBlog -> {
+                    if (blog.getVersion() != null && !blog.getVersion().equals(existingBlog.getVersion())) {
+                        throw new OptimisticLockingFailureException("Stale version of Blog " + existingBlog.getId());
+                    }
+                    updateIfPresent(existingBlog::setName, blog.getName());`);
+      expect(content).toContain('import org.springframework.dao.OptimisticLockingFailureException;');
+      expect(content).not.toContain('ObjectOptimisticLockingFailureException');
     });
 
     it('should leave files without partial update unchanged', () => {
@@ -211,6 +284,13 @@ describe('optimistic-lock transforms', () => {
       const content = 'blogRepository.delete(insertedBlog);';
       expect(deleteInsertedEntityById(content, { entityInstance: 'blog', entityClass: 'Blog', primaryKeyGetter: 'getId' })).toBe(
         'blogRepository.deleteById(insertedBlog.getId());',
+      );
+    });
+
+    it('should delete the inserted entity by id in reactive tests', () => {
+      const content = 'blogRepository.delete(insertedBlog).block();';
+      expect(deleteInsertedEntityById(content, { entityInstance: 'blog', entityClass: 'Blog', primaryKeyGetter: 'getId' })).toBe(
+        'blogRepository.deleteById(insertedBlog.getId()).block();',
       );
     });
   });
