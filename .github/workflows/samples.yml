@@ -75,8 +75,9 @@ jobs:
         if: steps.compare.outputs.equals != 'true'
       # Workaround: MongoDB 8.3.11 (pinned by JHipster) refuses to start on Linux kernels >= 6.19 such as the runner's,
       # see https://jira.mongodb.org/browse/SERVER-121912. Remove once JHipster pins a MongoDB image that starts there.
-      - run: sed -i 's/"mongo:8.3.11"/"mongo:8.0"/' src/test/java/com/mycompany/myapp/config/MongoDbTestContainer.java
-        if: steps.compare.outputs.equals != 'true' && hashFiles('app/src/test/java/com/mycompany/myapp/config/MongoDbTestContainer.java') != ''
+      # Testcontainers in the backend tests and Docker Compose in the e2e tests both use the image.
+      - run: grep -rl 'mongo:8.3.11' src | xargs -r sed -i 's/mongo:8\.3\.11/mongo:8.0/g'
+        if: steps.compare.outputs.equals != 'true' && hashFiles('app/src/main/docker/mongodb.yml') != ''
       # Maven Central downloads occasionally fail on the runners: fetch the Maven wrapper distribution with retries.
       - name: Download Maven wrapper distribution
         if: steps.compare.outputs.equals != 'true' && hashFiles('app/mvnw') != ''
@@ -115,18 +116,6 @@ jobs:
           name: screenshots-${{ matrix.job-name || matrix.sample }}
           path: ${{ github.workspace }}/app/**/cypress/screenshots
           if-no-files-found: ignore
-      # TEMPORARY diagnostic: which MongoDB images start on the runner kernel.
-      - name: Diagnose MongoDB images
-        if: matrix.sample == 'sample-mongodb-app'
-        run: |
-          uname -r
-          for image in mongo:8.3.11 mongo:8.2 mongo:8.0 mongo:7.0; do
-            docker run -d --name "diag-${image//[:.]/-}" "$image" --replSet docker-rs > /dev/null || true
-          done
-          sleep 15
-          docker ps -a --filter name=diag- --format '{{.Image}} {{.Status}}'
-          for c in $(docker ps -aq --filter name=diag-); do docker logs "$c" 2>&1 | grep '"s":"F"' | head -2; done
-          docker rm -f $(docker ps -aq --filter name=diag-) > /dev/null
       - name: Dump docker logs
         if: always()
         run: |
