@@ -5,6 +5,8 @@
  */
 export const VERSION_FIELD = 'version';
 const OPTIMISTIC_LOCK_EXCEPTION_IMPORT = 'import org.springframework.orm.ObjectOptimisticLockingFailureException;';
+/** spring-orm is not on the classpath of reactive (R2DBC) applications: Spring's generic exception is used instead. */
+const REACTIVE_OPTIMISTIC_LOCK_EXCEPTION_IMPORT = 'import org.springframework.dao.OptimisticLockingFailureException;';
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Adds a java import next to the other Spring imports (or before the first import), unless already present. */
 export const addJavaImport = (content, importStatement) => {
@@ -56,40 +58,48 @@ ${methodIndent}}
  * Hibernate checks the version loaded from the database, not the one sent by the client,
  * so a stale version must be rejected explicitly before the properties are copied.
  */
-export const addPartialUpdateVersionCheck = (content, { entityClass, restInstance, primaryKeyGetter }) => {
+export const addPartialUpdateVersionCheck = (content, { entityClass, restInstance, primaryKeyGetter, reactive = false }) => {
   const existing = `existing${entityClass}`;
   const anchor = new RegExp(`(\\.map\\(${existing} -> \\{\\n)([ \\t]*)`);
   const match = anchor.exec(content);
   if (!match || content.includes(`${restInstance}.getVersion() != null`)) return content;
   const indent = match[2];
+  // Thrown inside the reactive `map` operator, the exception becomes the error signal of the returned Mono.
+  const exception = reactive
+    ? `new OptimisticLockingFailureException("Stale version of ${entityClass} " + ${existing}.${primaryKeyGetter}())`
+    : `new ObjectOptimisticLockingFailureException(${existing}.getClass(), ${existing}.${primaryKeyGetter}())`;
   content = content.replace(
     anchor,
     `$1${indent}if (${restInstance}.getVersion() != null && !${restInstance}.getVersion().equals(${existing}.getVersion())) {
-${indent}    throw new ObjectOptimisticLockingFailureException(${existing}.getClass(), ${existing}.${primaryKeyGetter}());
+${indent}    throw ${exception};
 ${indent}}
 ${indent}`,
   );
-  return addJavaImport(content, OPTIMISTIC_LOCK_EXCEPTION_IMPORT);
+  return addJavaImport(content, reactive ? REACTIVE_OPTIMISTIC_LOCK_EXCEPTION_IMPORT : OPTIMISTIC_LOCK_EXCEPTION_IMPORT);
 };
 /**
  * Full update (PUT): the version is mandatory, otherwise Spring Data considers the entity new
- * (`JpaMetamodelEntityInformation.isNew()` checks a non-primitive version attribute) and tries to persist it.
- * The check is added right after JHipster's `idnotfound` check of the `update<Entity>` method.
+ * (`JpaMetamodelEntityInformation.isNew()` and R2DBC's `PersistentEntityIsNewStrategy` check a non-primitive version
+ * attribute) and tries to insert it.
+ * The check is added right after JHipster's `idnotfound` check of the `update<Entity>` method: a `throw` in imperative
+ * resources, a `return Mono.error(...)` inside the `existsById` callback in reactive ones.
  */
 export const addUpdateVersionRequiredCheck = (content, { entityClass, restInstance }) => {
   if (content.includes('"versionnull"')) return content;
   const methodStart = content.search(new RegExp(` update${entityClass}\\(`));
   if (methodStart === -1) return content;
   const notFoundRegExp =
-    /\n([ \t]*)if \(![^\n]+\) \{\n[ \t]*throw new BadRequestAlertException\("Entity not found", ENTITY_NAME, "idnotfound"\);\n[ \t]*\}\n/;
+    /\n([ \t]*)if \(![^\n]+\) \{\n[ \t]*(throw new|return Mono\.error\(new) BadRequestAlertException\("Entity not found", ENTITY_NAME, "idnotfound"\)\)?;\n[ \t]*\}\n/;
   const rest = content.slice(methodStart);
   const match = notFoundRegExp.exec(rest);
   if (!match) return content;
   const indent = match[1];
+  const reactive = match[2] !== 'throw new';
   const insertAt = methodStart + match.index + match[0].length;
+  const error = 'new BadRequestAlertException("A version is required to update an entity", ENTITY_NAME, "versionnull")';
   const check = `
 ${indent}if (${restInstance}.getVersion() == null) {
-${indent}    throw new BadRequestAlertException("A version is required to update an entity", ENTITY_NAME, "versionnull");
+${indent}    ${reactive ? `return Mono.error(${error})` : `throw ${error}`};
 ${indent}}
 `;
   return `${content.slice(0, insertAt)}${check}${content.slice(insertAt)}`;
@@ -122,9 +132,10 @@ export const useSaveAndFlush = (content, { entityInstance }) =>
 /**
  * Generated integration tests delete the entity inserted by the test in `cleanup()`.
  * After an update the inserted instance holds an old version: deleting it by id avoids a version conflict.
+ * Matches both `repository.delete(inserted);` and the reactive `repository.delete(inserted).block();`.
  */
 export const deleteInsertedEntityById = (content, { entityInstance, entityClass, primaryKeyGetter }) =>
   content.replaceAll(
-    `${entityInstance}Repository.delete(inserted${entityClass});`,
-    `${entityInstance}Repository.deleteById(inserted${entityClass}.${primaryKeyGetter}());`,
+    `${entityInstance}Repository.delete(inserted${entityClass})`,
+    `${entityInstance}Repository.deleteById(inserted${entityClass}.${primaryKeyGetter}())`,
   );

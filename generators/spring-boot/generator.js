@@ -39,8 +39,8 @@ export default class extends SpringBootGenerator {
   get [SpringBootGenerator.CONFIGURING_EACH_ENTITY]() {
     return this.asConfiguringEachEntityTaskGroup({
       configureOptimisticLockChangelogDate({ entityConfig }) {
-        const { databaseType, reactive } = this.jhipsterConfigWithDefaults;
-        if (databaseType !== 'sql' || reactive || !this.isOptimisticLockRequested(entityConfig.annotations)) return;
+        const { databaseType } = this.jhipsterConfigWithDefaults;
+        if (databaseType !== 'sql' || !this.isOptimisticLockRequested(entityConfig.annotations)) return;
         if (entityConfig.annotations?.[OPTIMISTIC_LOCK_CHANGELOG_DATE_ANNOTATION]) return;
         // Saved in .jhipster/<Entity>.json: regenerations write the same changelog instead of a new one.
         entityConfig.annotations = { ...entityConfig.annotations, [OPTIMISTIC_LOCK_CHANGELOG_DATE_ANNOTATION]: this.nextTimestamp() };
@@ -55,10 +55,11 @@ export default class extends SpringBootGenerator {
         const requested = this.isOptimisticLockRequested(entity.annotations);
         entityWithLock.optimisticLock = false;
         if (!requested) return;
-        const supported = application.databaseTypeSql && !application.reactive && !entity.builtIn && !entity.embedded && !entity.skipServer;
+        // Imperative (JPA) and reactive (R2DBC) SQL applications.
+        const supported = application.databaseTypeSql && !entity.builtIn && !entity.embedded && !entity.skipServer;
         if (!supported) {
           if (annotation) {
-            this.log.warn(`@OptimisticLock ignored on ${entity.name}: only non reactive SQL entities are supported.`);
+            this.log.warn(`@OptimisticLock ignored on ${entity.name}: only SQL entities are supported.`);
           }
           return;
         }
@@ -128,6 +129,7 @@ export default class extends SpringBootGenerator {
       addOptimisticLockToGeneratedFiles({ application, entities }) {
         for (const entity of entities.filter(entity => entity.optimisticLock)) {
           const { entityClass, entityAbsoluteFolder, entityInstance, primaryKey, restInstance } = entity;
+          const { reactive } = application;
           const javaFolder = `${application.srcMainJava}${entityAbsoluteFolder}/`;
           const primaryKeyName = primaryKey?.name ?? 'id';
           const primaryKeyGetter = primaryKey?.propertySupplierName ?? 'getId';
@@ -146,11 +148,11 @@ export default class extends SpringBootGenerator {
               `service/${entityClass}Service.java`,
               `web/rest/${entityClass}Resource.java`,
             ]) {
-              this.editFile(`${javaFolder}${file}`, { ignoreNonExisting: true }, content =>
-                useSaveAndFlush(addPartialUpdateVersionCheck(content, { entityClass, restInstance, primaryKeyGetter }), {
-                  entityInstance,
-                }),
-              );
+              this.editFile(`${javaFolder}${file}`, { ignoreNonExisting: true }, content => {
+                content = addPartialUpdateVersionCheck(content, { entityClass, restInstance, primaryKeyGetter, reactive });
+                // R2DBC has no persistence context: `save` already returns the incremented version.
+                return reactive ? content : useSaveAndFlush(content, { entityInstance });
+              });
             }
             this.editFile(
               `${application.srcTestJava}${entityAbsoluteFolder}/web/rest/${entityClass}ResourceIT.java`,
