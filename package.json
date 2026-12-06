@@ -1,6 +1,6 @@
 {
   "name": "generator-jhipster-optimistic-lock",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A JHipster blueprint that adds optimistic locking (@Version) to SQL (JPA, R2DBC), MongoDB and Neo4j entities.",
   "keywords": [
     "yeoman-generator",
