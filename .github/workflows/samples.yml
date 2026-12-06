@@ -69,14 +69,10 @@ jobs:
           cmd: cli.cjs generate-sample ${{ matrix.sample }} --skip-jhipster-dependencies --skip-install ${{ matrix.extra-args }}
         env:
           JHI_JWT_SECRET_KEY: ${{ matrix.jwt-secret-key }}
-      # Workaround: Cypress < 16.3.0 aborts on the second spec with Chrome >= 158 ("* is not a valid URL"),
-      # see https://github.com/cypress-io/cypress/issues/35195. Remove once JHipster generates Cypress >= 16.3.0.
-      - run: npm pkg set devDependencies.cypress=16.3.0
-        if: steps.compare.outputs.equals != 'true'
-      # Workaround: MongoDB 8.3.11 (pinned by JHipster) refuses to start on Linux kernels >= 6.19 such as the runner's,
+      # Workaround: MongoDB 8.3.x (pinned by JHipster, 8.3.17 in 9.5.0) refuses to start on Linux kernels >= 6.19 such as the runner's,
       # see https://jira.mongodb.org/browse/SERVER-121912. Remove once JHipster pins a MongoDB image that starts there.
       # Testcontainers in the backend tests and Docker Compose in the e2e tests both use the image.
-      - run: grep -rl 'mongo:8.3.11' src | xargs -r sed -i 's/mongo:8\.3\.11/mongo:8.0/g'
+      - run: grep -rlE 'mongo:8\.3\.[0-9]+' src | xargs -r sed -i -E 's/mongo:8\.3\.[0-9]+/mongo:8.0/g'
         if: steps.compare.outputs.equals != 'true' && hashFiles('app/src/main/docker/mongodb.yml') != ''
       # Maven Central downloads occasionally fail on the runners: fetch the Maven wrapper distribution with retries.
       - name: Download Maven wrapper distribution

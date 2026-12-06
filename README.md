@@ -72,14 +72,15 @@ As this is a [JHipster](https://www.jhipster.tech/) blueprint, we expect you hav
 
 | Blueprint | JHipster | Node.js                  | Java |
 | --------- | -------- | ------------------------ | ---- |
-| 0.x       | 9.4.0    | ^22.18.0 \|\| >= 24.11.0 | 21   |
+| 0.1       | 9.4.0    | ^22.18.0 \|\| >= 24.11.0 | 21   |
+| 0.2       | 9.5.0    | ^22.18.0 \|\| >= 24.11.0 | 21   |
 
 | Blueprint | Supported databases                                          |
 | --------- | ------------------------------------------------------------ |
 | 0.1       | SQL (JPA)                                                    |
 | 0.2       | SQL (JPA, R2DBC), MongoDB and Neo4j, imperative and reactive |
 
-JHipster 9.4.0 pins `mongo:8.3.11`, which refuses to start on Linux kernels 6.19 and newer
+JHipster 9.5.0 pins `mongo:8.3.17`, which refuses to start on Linux kernels 6.19 and newer
 ([SERVER-121912](https://jira.mongodb.org/browse/SERVER-121912)). This does not depend on the blueprint: on such hosts use another MongoDB image
 in `src/main/docker/mongodb.yml` and `src/test/java/**/config/MongoDbTestContainer.java` (the samples workflow uses `mongo:8.0`).
 

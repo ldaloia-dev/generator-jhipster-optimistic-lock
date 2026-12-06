@@ -17,7 +17,7 @@
     },
     "githubRepository": "ldaloia-dev/generator-jhipster-optimistic-lock",
     "githubWorkflows": true,
-    "jhipsterVersion": "9.4.0",
+    "jhipsterVersion": "9.5.0",
     "js": true,
     "localBlueprint": false,
     "sampleWritten": true,

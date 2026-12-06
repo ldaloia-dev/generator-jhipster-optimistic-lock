@@ -7,7 +7,7 @@
     "clientFramework": "react",
     "creationTimestamp": 1632872179205,
     "entities": ["Blog", "Post", "Tag", "Author"],
-    "jhipsterVersion": "9.4.0",
+    "jhipsterVersion": "9.5.0",
     "jwtSecretKey": "YjE2ZWJiNDI2ZDA3NDczNDUxZDg3MGY0Yzc3NjAyYTUxYzhlNDk0NWMxNWJmNmQ4YjBiYjRmNzlmNGIwOGU1Y2RjZTgwNGVhNGY4NTU5ODMxZWNiY2U5YzE5MjNjMmE0YWQ1YTdkOTg2N2NlZmM0NTY1MDQ0NTVkNzYyZDBmMjM=",
     "languages": ["en"],
     "lastLiquibaseTimestamp": 1632872359000,
